@@ -708,3 +708,61 @@ pre,
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace !important;
   font-size: 12px;
 }
+.update-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.version-step {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-weight: 500;
+  font-size: 13px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+}
+.chip-error {
+  background: var(--error-soft);
+  color: var(--error);
+}
+.is-done {
+  color: var(--accent-text) !important;
+  border-color: var(--accent) !important;
+}
+.is-fail {
+  color: var(--error) !important;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.stepper li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  text-align: center;
+}
+.step-num {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.step-label {
+  word-break: keep-all;
+  font-size: 13px;
+  font-weight: 600;
+}

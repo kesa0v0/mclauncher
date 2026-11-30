@@ -52,7 +52,7 @@ function List({ items, cls, sign }: { items: string[]; cls: string; sign: string
           {sign} {x}
         </li>
       ))}
-      {items.length > LIMIT && <li className="muted">외 {items.length - LIMIT}개</li>}
+      {items.length > LIMIT && <li className="muted">+{items.length - LIMIT}</li>}
     </ul>
   );
 }
@@ -65,7 +65,6 @@ export function Changelog({ entries }: { entries: ChangelogEntry[] }) {
       {entries.map((e) => {
         const s = summarize(e);
         const date = new Date(e.publishedAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
-        const empty = s.added.length + s.removed.length + s.updated.length + s.other === 0;
         return (
           <article key={e.version} className="cl-entry">
             <div className="cl-head">
@@ -76,8 +75,11 @@ export function Changelog({ entries }: { entries: ChangelogEntry[] }) {
             <List items={s.added} cls="add" sign="+" />
             <List items={s.updated.map((u) => `${u.to}`)} cls="chg" sign="↑" />
             <List items={s.removed} cls="del" sign="−" />
-            {s.other > 0 && <p className="muted cl-other">설정 등 다른 파일 {s.other}개 변경</p>}
-            {empty && !e.notes && <p className="muted cl-other">파일 변경 없음</p>}
+            {s.other > 0 && (
+              <ul className="cl-list">
+                <li className="muted">⋯ 기타 파일 {s.other}개</li>
+              </ul>
+            )}
           </article>
         );
       })}

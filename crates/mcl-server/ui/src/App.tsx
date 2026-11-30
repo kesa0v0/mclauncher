@@ -93,7 +93,6 @@ export default function App() {
               </span>
             </button>
           ))}
-          {packs && packs.length === 0 && <p className="muted small">아직 팩이 없어요. 새 팩을 만들어 보세요.</p>}
         </nav>
 
         <main className="main">
@@ -117,7 +116,13 @@ export default function App() {
               onError={setError}
             />
           ) : (
-            packs && <div className="empty">왼쪽에서 팩을 고르거나 새로 만드세요.</div>
+            packs && (
+              <div className="empty">
+                <button className="btn btn-primary btn-lg" onClick={() => setDialog("new")}>
+                  + 새 팩
+                </button>
+              </div>
+            )
           )}
           {job && <JobPanel job={job} onClose={() => setJob(null)} />}
         </main>

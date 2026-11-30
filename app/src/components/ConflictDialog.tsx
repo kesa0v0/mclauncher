@@ -21,10 +21,6 @@ export function ConflictDialog({
 
   return (
     <Modal title="설정 파일 충돌" wide>
-      <p>
-        직접 바꾼 설정 파일이 서버에서도 바뀌었어요. 파일마다 어느 쪽을 쓸지 골라주세요. 서버 버전을 고르면 내 파일은
-        백업해 둬요.
-      </p>
       <div className="conflicts">
         <ul className="conflict-list">
           {conflicts.map((c) => (
@@ -52,7 +48,7 @@ export function ConflictDialog({
               </button>
             ))}
           </div>
-          {conflict.diff ? <Diff text={conflict.diff} /> : <div className="diff diff-empty">바이너리 파일이라 비교할 수 없어요.</div>}
+          {conflict.diff ? <Diff text={conflict.diff} /> : <div className="diff diff-empty">미리보기 없음</div>}
         </div>
       </div>
       <div className="modal-actions">

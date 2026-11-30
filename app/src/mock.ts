@@ -112,9 +112,9 @@ export const mockBackend: Backend = {
       {
         version: "20261130-120000",
         publishedAt: "2026-11-30T12:00:00Z",
-        notes: "JEI 업데이트, 미니맵 모드 추가\n렉 원인이던 모드 삭제",
+        notes: "모드 업데이트",
         added: ["mods/jei-1.21.1-neoforge-19.22.0.jar", "mods/xaerominimap-25.1.0.jar", "config/xaerominimap.txt"],
-        removed: ["mods/jei-1.21.1-neoforge-19.21.0.jar", "mods/laggy-mod-1.0.jar"],
+        removed: ["mods/jei-1.21.1-neoforge-19.21.0.jar", "mods/old-mod-1.0.jar"],
         changed: ["config/client.toml", "config/jei/jei-client.ini"],
       },
       {
@@ -140,7 +140,7 @@ export const mockBackend: Backend = {
   async checkUpdate() {
     await sleep(500);
     return scenario === "update"
-      ? { version: "0.2.0", notes: "충돌 화면 개선\n서버 상태 표시 추가", size: 11_800_000 }
+      ? { version: "0.2.0", notes: "버그 수정", size: 11_800_000 }
       : null;
   },
   async installUpdate() {

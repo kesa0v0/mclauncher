@@ -121,7 +121,7 @@ function Versions({ d, busy, onChanged, onError }: { d: PackDetail; busy: boolea
   }
 
   async function rollback(v: string) {
-    if (!confirm(`${v} 버전으로 되돌릴까요? 다음 동기화 때 유저들도 이 버전으로 바뀌어요.`)) return;
+    if (!confirm(`${v} 로 되돌릴까요?`)) return;
     try {
       await api.rollback(d.name, v);
       onChanged();
@@ -198,7 +198,7 @@ function VersionRow({ pack, v, open, diff, busy, onToggle, onRollback, onSaved, 
           <td colSpan={5}>
             {v.inChangelog && (
               <div className="notes-editor">
-                <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="변경 메모 (플레이어 런처에 표시돼요)" />
+                <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="메모" />
                 <button className="btn btn-sm btn-secondary" disabled={saving || notes === (v.notes ?? "")} onClick={saveNotes}>
                   메모 저장
                 </button>
@@ -230,6 +230,7 @@ function Config({ name, curseforgeKey, onChanged }: { name: string; curseforgeKe
   const [text, setText] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
   const [result, setResult] = useState<{ ok: boolean; lines: string[] } | null>(null);
+  const [flash, setFlash] = useState(false);
 
   useEffect(() => {
     api
@@ -246,7 +247,9 @@ function Config({ name, curseforgeKey, onChanged }: { name: string; curseforgeKe
     try {
       const r = await api.saveConfig(name, text);
       setSaved(text);
-      setResult({ ok: true, lines: r.warnings.length ? r.warnings : ["저장했어요."] });
+      setResult(r.warnings.length ? { ok: true, lines: r.warnings } : null);
+      setFlash(true);
+      setTimeout(() => setFlash(false), 1500);
       onChanged();
     } catch (e) {
       setResult({ ok: false, lines: [msg(e)] });
@@ -272,17 +275,16 @@ function Config({ name, curseforgeKey, onChanged }: { name: string; curseforgeKe
   return (
     <div className="config">
       <div className="config-bar">
-        <span className="muted small">
-          pack.toml · 경로는 팩 작업 폴더 기준 · {curseforgeKey ? "CurseForge 키 설정됨" : "CurseForge 키 없음"}
-        </span>
+        <span className="mono">pack.toml</span>
+        <span className={`chip ${curseforgeKey ? "chip-ok" : "chip-muted"}`}>CurseForge 키 {curseforgeKey ? "✓" : "✕"}</span>
         <span className="spacer" />
         {dirty && <span className="chip chip-warn">저장 안 됨</span>}
-        <button className="btn btn-primary" onClick={save} disabled={!dirty}>
-          저장
+        <button className={`btn btn-primary ${flash ? "is-done" : ""}`} onClick={save} disabled={!dirty}>
+          {flash ? "✓ 저장됨" : "저장"}
         </button>
       </div>
       {result && (
-        <div className={`banner ${result.ok ? (result.lines[0] === "저장했어요." ? "banner-ok" : "banner-warn") : "banner-error"}`}>
+        <div className={`banner ${result.ok ? "banner-warn" : "banner-error"}`}>
           <pre>{result.lines.join("\n")}</pre>
         </div>
       )}
@@ -326,7 +328,7 @@ function Files({ name, onError }: { name: string; onError: (e: string) => void }
   }
 
   async function remove(e: FileEntry) {
-    if (!confirm(`${e.path} 을(를) 지울까요?${e.dir ? " 폴더 안의 파일도 모두 지워져요." : ""}`)) return;
+    if (!confirm(`${e.dir ? "📁 " : ""}${e.path} 삭제?`)) return;
     try {
       await api.remove(name, e.path);
       load();
@@ -372,7 +374,11 @@ function Files({ name, onError }: { name: string; onError: (e: string) => void }
           ))}
         </nav>
         <span className="spacer" />
-        {uploading && <span className="muted small">올리는 중: {uploading}</span>}
+        {uploading && (
+          <span className="muted small uploading">
+            <span className="spinner" aria-hidden /> {uploading}
+          </span>
+        )}
         <button className="btn btn-sm btn-ghost" onClick={mkdir}>
           새 폴더
         </button>
@@ -381,9 +387,6 @@ function Files({ name, onError }: { name: string; onError: (e: string) => void }
         </button>
         <input ref={input} type="file" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
       </div>
-      <p className="muted small">
-        팩 작업 폴더예요. <code>extras/</code> 안에 게임 폴더 구조 그대로(예: <code>extras/mods/</code>) 넣으면 배포에 포함돼요. 파일을 여기로 끌어다 놓아도 돼요.
-      </p>
       {entries === null ? (
         <div className="empty-box">불러오는 중…</div>
       ) : (
@@ -422,8 +425,10 @@ function Files({ name, onError }: { name: string; onError: (e: string) => void }
             ))}
             {entries.length === 0 && (
               <tr>
-                <td colSpan={4} className="muted">
-                  비어 있어요.
+                <td colSpan={4}>
+                  <button className="dropzone" onClick={() => input.current?.click()}>
+                    <span className="dz-icon">⬆</span>
+                  </button>
                 </td>
               </tr>
             )}
@@ -440,9 +445,8 @@ function PublishDialog({ onClose, onPublish }: { onClose: () => void; onPublish:
   return (
     <Modal title="배포" onClose={onClose}>
       <label className="field">
-        <span>변경 메모 (선택)</span>
-        <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={"예: JEI 업데이트, 미니맵 모드 추가"} autoFocus />
-        <small>업데이트가 있는 플레이어의 런처에 추가·삭제된 모드 목록과 함께 보여요. 배포 후 버전 탭에서 고칠 수 있어요.</small>
+        <span>변경 메모</span>
+        <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} autoFocus />
       </label>
       <label className="check">
         <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />

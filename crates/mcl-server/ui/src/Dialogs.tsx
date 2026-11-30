@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, formatBytes, formatTime, type LauncherRelease } from "./api";
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
@@ -38,8 +38,7 @@ export function NewPackDialog({ onClose, onCreated }: { onClose: () => void; onC
       <form onSubmit={submit}>
         <label className="field">
           <span>ID</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="main" autoFocus spellCheck={false} />
-          <small>주소와 폴더 이름에 쓰여요. 영문, 숫자, -, _ 만 쓸 수 있어요.</small>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="main" autoFocus spellCheck={false} aria-invalid={name !== "" && !valid} pattern="[A-Za-z0-9_\-][A-Za-z0-9._\-]*" />
         </label>
         <label className="field">
           <span>표시 이름</span>
@@ -65,7 +64,6 @@ export function GcDialog({ onClose, onStart }: { onClose: () => void; onStart: (
   const k = limit ? keep : null;
   return (
     <Modal title="저장 공간 정리" onClose={onClose}>
-      <p className="muted">어떤 버전에서도 쓰지 않는 파일을 지워요. 현재 배포 중인 버전은 항상 남겨요.</p>
       <label className="check">
         <input type="checkbox" checked={limit} onChange={(e) => setLimit(e.target.checked)} />
         팩마다 최근
@@ -92,76 +90,107 @@ export function LauncherDialog({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [version, setVersion] = useState("");
   const [notes, setNotes] = useState("");
-  const [uploading, setUploading] = useState(false);
+  const [state, setState] = useState<"idle" | "uploading" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const [inputKey, setInputKey] = useState(0);
+  const [drag, setDrag] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api.launcher().then(setCurrent).catch((e) => setError(String(e)));
   }, []);
 
-  const valid = file && /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/.test(version);
+  const versionOk = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/.test(version);
+  const fileOk = !!file && file.name.toLowerCase().endsWith(".exe");
+
+  function pick(f: File | undefined) {
+    if (!f) return;
+    setFile(f);
+    setState("idle");
+    setError(null);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!file) return;
-    setUploading(true);
+    setState("uploading");
     setError(null);
     try {
       setCurrent(await api.publishLauncher(file, version, notes));
-      setDone(true);
+      setState("done");
       setFile(null);
-      setInputKey((k) => k + 1);
+      setVersion("");
+      setNotes("");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setUploading(false);
+      setState("idle");
     }
   }
 
   return (
     <Modal title="런처 배포" onClose={onClose}>
-      <p className="muted">
-        올린 mclauncher.exe 는 플레이어 런처가 다음에 켜질 때 자동으로 받아 교체해요. 예전 exe 를 다시 올리면 그 버전으로 되돌아가요.
-      </p>
-      <div className="launcher-current">
+      <div className={`launcher-current ${state === "done" ? "is-new" : ""}`}>
         {current === undefined ? (
-          "불러오는 중…"
+          <span className="muted">…</span>
         ) : current ? (
           <>
-            <strong>현재 배포 중: {current.version}</strong>
-            <span className="muted small">
-              {formatBytes(current.size)} · {formatTime(current.publishedAt)}
-            </span>
+            <div className="launcher-current-head">
+              <span className="chip chip-ok">배포 중</span>
+              <strong className="mono">{current.version}</strong>
+              <span className="muted small">
+                {formatBytes(current.size)} · {formatTime(current.publishedAt)}
+              </span>
+            </div>
             {current.notes && <pre className="small">{current.notes}</pre>}
           </>
         ) : (
-          <span className="muted">아직 배포한 런처가 없어요.</span>
+          <span className="chip chip-muted">배포 없음</span>
         )}
       </div>
       <form onSubmit={submit}>
-        <label className="field">
-          <span>mclauncher.exe</span>
-          <input key={inputKey} type="file" accept=".exe" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setDone(false); }} />
-          <small>CI 결과물(MCLauncher-windows) 안의 mclauncher.exe 하나만 올리세요. zip 은 안 돼요.</small>
-        </label>
+        <button
+          type="button"
+          className={`dropzone ${drag ? "drag" : ""} ${file ? (fileOk ? "has-file" : "bad-file") : ""}`}
+          onClick={() => input.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDrag(true);
+          }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDrag(false);
+            pick(e.dataTransfer.files[0]);
+          }}
+        >
+          {file ? (
+            <>
+              <span className="dz-icon">{fileOk ? "✓" : "✕"}</span>
+              <span className="mono">{file.name}</span>
+              <span className="muted small">{formatBytes(file.size)}</span>
+            </>
+          ) : (
+            <>
+              <span className="dz-icon">⬆</span>
+              <span className="mono">mclauncher.exe</span>
+            </>
+          )}
+        </button>
+        <input ref={input} type="file" accept=".exe" hidden onChange={(e) => pick(e.target.files?.[0])} />
         <label className="field">
           <span>버전</span>
-          <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="0.2.0" spellCheck={false} />
+          <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder={current ? current.version : "0.1.0"} spellCheck={false} aria-invalid={version !== "" && !versionOk} />
         </label>
         <label className="field">
-          <span>업데이트 내용 (선택)</span>
-          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="플레이어 런처에 표시돼요" />
+          <span>업데이트 내용</span>
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
         {error && <p className="text-error">{error}</p>}
-        {done && <p className="text-ok">배포했어요.</p>}
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             닫기
           </button>
-          <button className="btn btn-primary" disabled={!valid || uploading}>
-            {uploading ? "올리는 중…" : "배포"}
+          <button className={`btn btn-primary ${state === "done" ? "is-done" : ""}`} disabled={!fileOk || !versionOk || state === "uploading"}>
+            {state === "uploading" ? "올리는 중…" : state === "done" ? "✓ 배포됨" : "배포"}
           </button>
         </div>
       </form>

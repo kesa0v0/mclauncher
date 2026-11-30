@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorText, formatBytes, isMock, primaryAccount, type Account, type ApplyResult, type Choice, type ConfigView, type Pack, type Progress, type ChangelogEntry, type CrashInfo, type SyncPlan, type UpdateInfo } from "./api";
 import { Changelog } from "./components/Changelog";
 import { ConflictDialog } from "./components/ConflictDialog";
+import { CopyButton } from "./components/CopyButton";
 import { LoginDialog } from "./components/LoginDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 
@@ -87,15 +88,6 @@ export default function App() {
     };
   }, []);
 
-  async function copyDiagnostics(packName: string) {
-    try {
-      await navigator.clipboard.writeText(await api.diagnostics(packName));
-      setNotice("진단 정보를 복사했어요. 서버 관리자에게 붙여 넣어 보내 주세요.");
-    } catch (e) {
-      setError(`복사하지 못했어요: ${errorText(e)}`);
-    }
-  }
-
   async function installUpdate() {
     setUpdating(true);
     setError(null);
@@ -127,7 +119,7 @@ export default function App() {
   useEffect(() => {
     if (showLogin && account) {
       setShowLogin(false);
-      setNotice(`${account.name} 계정으로 로그인했어요.`);
+      setNotice(`✓ ${account.name}`);
     }
   }, [showLogin, account]);
 
@@ -163,11 +155,11 @@ export default function App() {
         result = await api.finishSync(pack.name, resolutions);
       }
       await refreshPacks();
-      const parts = [result ? `${result.written}개 설치, ${result.deleted}개 삭제` : "이미 최신 상태"];
-      if (result?.backupDir) parts.push("바꾼 설정 파일은 백업해 두었어요");
+      const parts = [result ? `✓ 설치 ${result.written} · 삭제 ${result.deleted}` : "✓ 최신"];
+      if (result?.backupDir) parts.push("설정 백업됨");
       if (launch) {
         await api.launch(pack.name, plan.server);
-        parts.push("게임을 실행했어요");
+        parts.push("▶ 실행");
       }
       setNotice(parts.join(" · "));
     } catch (e) {
@@ -187,7 +179,7 @@ export default function App() {
         </div>
         <div className="topbar-right">
           {account ? (
-            <span className="account" title="Prism Launcher에 로그인된 계정">
+            <span className="account">
               <span className="avatar">{account.name.slice(0, 1).toUpperCase()}</span>
               {account.name}
             </span>
@@ -225,8 +217,12 @@ export default function App() {
           {update && (
             <div className="banner banner-update" role="status">
               <div>
-                <strong>
-                  {updating ? "런처 업데이트 중… 끝나면 다시 시작돼요" : `새 런처 버전 ${update.version}이 있어요`}
+                <strong className="update-title">
+                  {updating && <span className="spinner" aria-hidden />}
+                  런처 업데이트
+                  <span className="version-step">
+                    {config?.version} <span aria-hidden>→</span> {update.version}
+                  </span>
                 </strong>
                 {update.notes && !updating && <pre className="update-notes">{update.notes}</pre>}
               </div>
@@ -260,9 +256,7 @@ export default function App() {
                 <button className="btn btn-secondary btn-sm" onClick={() => api.openCrash().catch((e) => setError(errorText(e)))}>
                   크래시 리포트 열기
                 </button>
-                <button className="btn btn-secondary btn-sm" onClick={() => copyDiagnostics(crash.pack)}>
-                  진단 정보 복사
-                </button>
+                <CopyButton label="진단 정보 복사" getText={() => api.diagnostics(crash.pack)} />
                 <button className="btn btn-ghost btn-sm" onClick={() => setCrash(null)}>
                   닫기
                 </button>
@@ -283,11 +277,16 @@ export default function App() {
               <div className="hero-head">
                 <h1>{pack.title}</h1>
                 <span className={`chip ${status(pack).cls}`}>{status(pack).label}</span>
+                {config && !config.prismFound && (
+                  <span className="chip chip-error" title={config.prismDir}>
+                    Prism 없음
+                  </span>
+                )}
               </div>
               <div className="meta">
                 <span>Minecraft {pack.minecraft}</span>
                 <span>{pack.loader}</span>
-                <span title="서버에 배포된 버전">버전 {pack.version}</span>
+                <span>버전 {pack.version}</span>
               </div>
 
               {phase.kind === "syncing" || phase.kind === "applying" ? (
@@ -304,9 +303,6 @@ export default function App() {
                     게임 폴더 열기
                   </button>
                 </div>
-              )}
-              {config && !config.prismFound && (
-                <p className="hint">Prism Launcher를 찾을 수 없어요: {config.prismDir}</p>
               )}
             </section>
           )}

@@ -90,10 +90,10 @@ cd crates/mcl-server/ui && npm install && npm run dev     # /api 는 로컬 서�
 cargo build --release -p mcl-pack
 
 # 배포 (내용이 바뀌지 않았으면 새 버전을 만들지 않음)
-mcl-pack --out /srv/mcl-public publish pack.toml --notes "JEI 업데이트, 미니맵 추가"
+mcl-pack --out /srv/mcl-public publish pack.toml --notes "모드 업데이트"
 
 # 배포한 버전의 메모 고치기
-mcl-pack --out /srv/mcl-public notes main 20261130-120000 "JEI 업데이트"
+mcl-pack --out /srv/mcl-public notes main 20261130-120000 "모드 업데이트"
 
 # 버전 목록과 롤백
 mcl-pack --out /srv/mcl-public versions main
@@ -104,7 +104,7 @@ mcl-pack --out /srv/mcl-public gc --keep-versions 5 --dry-run   # 미리보기
 mcl-pack --out /srv/mcl-public gc --keep-versions 5
 
 # 런처 배포 (플레이어 런처가 다음 실행 때 자동 업데이트)
-mcl-pack --out /srv/mcl-public launcher mclauncher.exe --version 0.2.0 --notes "충돌 화면 개선"
+mcl-pack --out /srv/mcl-public launcher mclauncher.exe --version 0.2.0 --notes "버그 수정"
 mcl-pack --out /srv/mcl-public launcher          # 현재 배포 정보
 ```
 
@@ -225,7 +225,7 @@ npx tauri dev        # 실제 앱 (Linux는 webkit2gtk-4.1 개발 패키지 필�
 "지금 업데이트"를 누르면 새 exe를 받아 검증한 뒤 교체하고 다시 시작합니다 (실행 중인 exe는 `.old`로 옮겼다가 다음 실행 때 지움).
 버전 비교를 하지 않으므로 예전 exe를 다시 올리면 그대로 되돌아갑니다.
 
-- 관리자 화면의 "런처 배포" 또는 `mcl-pack launcher`로 CI 결과물 안의 `mclauncher.exe`를 올립니다.
+- 관리자 화면의 "런처 배포" 또는 `mcl-pack launcher`로 빌드된 `mclauncher.exe`를 올립니다.
 - Prism은 업데이트 대상이 아닙니다. Prism을 바꾸려면 zip을 다시 나눠 주세요.
 - 개발 빌드는 확인하지 않습니다. `mclauncher.json`에 `"autoUpdate": false`를 넣으면 끌 수 있습니다.
 
