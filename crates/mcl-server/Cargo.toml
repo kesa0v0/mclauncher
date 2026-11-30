@@ -1,0 +1,23 @@
+[package]
+name = "mcl-server"
+description = "MCLauncher 배포 서버: 정적 파일 서빙 + 관리자 웹 화면"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+mcl-core.workspace = true
+mcl-pack = { path = "../mcl-pack" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "signal"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+futures-util = "0.3"
+tower = { version = "0.5", features = ["util"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tempfile = "3"

@@ -1,0 +1,30 @@
+[package]
+name = "mclauncher"
+description = "MCLauncher 데스크톱 앱"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+# 루트 workspace와 분리: 루트에서 cargo test 할 때 webkit 등 GUI 의존성이 필요 없도록.
+[workspace]
+
+[lib]
+name = "mclauncher_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+mcl-core = { path = "../../crates/mcl-core" }
+mcl-sync = { path = "../../crates/mcl-sync" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
