@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use indexmap::IndexMap;
-use mcl_core::Loader;
+use mcl_core::{InstanceSettings, Loader};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -18,6 +18,9 @@ pub struct PackConfig {
     pub title: Option<String>,
     /// 실행 후 바로 접속할 서버 주소
     pub server: Option<String>,
+    /// [instance] 메모리, JVM 인자
+    #[serde(default)]
+    pub instance: InstanceConfig,
     #[serde(default, rename = "layer")]
     pub layers: Vec<LayerConfig>,
     /// 최종 결과에서 뺄 파일 (glob)
@@ -52,6 +55,27 @@ pub struct LayerConfig {
     /// 이 레이어에서 제외할 파일 (glob)
     #[serde(default)]
     pub exclude: Vec<String>,
+}
+
+/// pack.toml 의 [instance] 테이블
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct InstanceConfig {
+    /// 최소 메모리 (MB)
+    pub min_memory: Option<u32>,
+    /// 최대 메모리 (MB). 생략하면 Prism 전역 설정을 따른다.
+    pub memory: Option<u32>,
+    pub jvm_args: Option<String>,
+}
+
+impl InstanceConfig {
+    pub fn to_settings(&self) -> InstanceSettings {
+        InstanceSettings {
+            min_memory: self.min_memory,
+            max_memory: self.memory,
+            jvm_args: self.jvm_args.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -183,10 +207,17 @@ mod tests {
             "config/" = "ask"
             "config/always.toml" = "overwrite"
             "options.txt" = "once"
+
+            [instance]
+            memory = 8192
+            jvm-args = "-XX:+UseZGC"
             "#,
         )
         .unwrap();
         assert_eq!(cfg.layers.len(), 3);
+        let inst = cfg.instance.to_settings();
+        assert_eq!(inst.max_memory, Some(8192));
+        assert_eq!(inst.jvm_args.as_deref(), Some("-XX:+UseZGC"));
         assert_eq!(cfg.layers[0].file, Some(IdOrName::Id(6000000)));
         let keys: Vec<_> = cfg.policy.keys().cloned().collect();
         assert_eq!(keys, ["config/", "config/always.toml", "options.txt"]);

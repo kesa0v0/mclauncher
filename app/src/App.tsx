@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, errorText, formatBytes, isMock, type Account, type ApplyResult, type Choice, type ConfigView, type Pack, type Progress, type SyncPlan } from "./api";
+import { api, errorText, formatBytes, isMock, primaryAccount, type Account, type ApplyResult, type Choice, type ConfigView, type Pack, type Progress, type SyncPlan } from "./api";
 import { ConflictDialog } from "./components/ConflictDialog";
 import { LoginDialog } from "./components/LoginDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -22,7 +22,7 @@ export default function App() {
   const [showLogin, setShowLogin] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
-  const account = accounts.find((a) => a.active) ?? null;
+  const account = primaryAccount(accounts);
   const pack = packs?.find((p) => p.name === selected) ?? null;
   const busy = phase.kind !== "idle";
 

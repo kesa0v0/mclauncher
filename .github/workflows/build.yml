@@ -9,7 +9,7 @@ on:
 
 env:
   # 함께 배포할 Prism Launcher 버전. 올릴 때는 릴리스 페이지에서 포터블 zip 이름을 확인할 것.
-  PRISM_VERSION: "9.4"
+  PRISM_VERSION: "11.1.1"
 
 jobs:
   test:
@@ -64,8 +64,9 @@ jobs:
           $src = if ($items.Count -eq 1 -and $items[0].PSIsContainer) { $items[0].FullName } else { "prism-tmp" }
           Move-Item $src "$out/prism"
           if (-not (Test-Path "$out/prism/prismlauncher.exe")) { throw "prismlauncher.exe 를 찾을 수 없음" }
-          # 포터블 모드 표시 (데이터를 실행 파일 옆에 저장)
-          New-Item -ItemType File -Force "$out/prism/portable.txt" | Out-Null
+          # 공식 포터블 zip에는 portable.txt 가 들어 있다. 혹시 없으면 만든다.
+          # (앱은 항상 --dir 로 데이터 폴더를 지정하지만, 유저가 Prism을 직접 열 때를 위해)
+          if (-not (Test-Path "$out/prism/portable.txt")) { New-Item -ItemType File "$out/prism/portable.txt" | Out-Null }
 
           # 저장소 변수 MCL_SERVER_URL 이 있으면 서버 주소를 미리 넣어 배포
           if ($env:MCL_SERVER_URL) {

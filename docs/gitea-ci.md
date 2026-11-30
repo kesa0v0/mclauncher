@@ -66,7 +66,7 @@ on:
 
 env:
   # 함께 배포할 Prism Launcher 버전. 릴리스 페이지에서 포터블 zip 이름을 확인할 것.
-  PRISM_VERSION: "9.4"
+  PRISM_VERSION: "11.1.1"
 
 jobs:
   test:

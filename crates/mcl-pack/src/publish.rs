@@ -114,6 +114,7 @@ pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
         loader,
         title: cfg.title,
         server: cfg.server,
+        instance: cfg.instance.to_settings(),
         files,
     };
     manifest.validate()?;

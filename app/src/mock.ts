@@ -56,7 +56,7 @@ export const mockBackend: Backend = {
     return packs;
   },
   async accounts(): Promise<Account[]> {
-    return loggedIn ? [{ name: "Steve", active: true }] : [];
+    return loggedIn ? [{ name: "Steve", active: true, msa: true }] : [];
   },
   async openPrism() {
     setTimeout(() => (loggedIn = true), 4000);

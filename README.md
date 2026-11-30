@@ -80,6 +80,18 @@ mcl-pack --out /srv/mcl-public rollback main 20261130-120000
 
 유저가 `mods/`에 직접 넣은 파일은 런처가 설치한 적이 없으므로 건드리지 않습니다.
 
+### 실행 설정 (`[instance]`)
+
+```toml
+[instance]
+memory = 8192              # 최대 메모리 (MB)
+min-memory = 2048          # 최소 메모리 (MB)
+jvm-args = "-XX:+UseZGC"
+```
+
+메모리는 "최소 보장" 값입니다. 유저가 Prism에서 더 크게 잡아 둔 값은 줄이지 않습니다.
+`jvm-args`는 지정하면 항상 이 값으로 맞춥니다.
+
 ## 유저용 앱
 
 ### 배포 형태 (포터블 zip)
@@ -128,6 +140,21 @@ mcl-sync play main --join mc.example.com   # 동기화 후 실행, 서버 바로
 
 `--on-conflict remote|local`로 충돌을 일괄 처리할 수 있고, 기본값은 diff를 보여주며 묻는 방식입니다.
 
+### Prism 연동 방식
+
+Prism Launcher 11.1.1 소스 기준으로 확인한 동작입니다.
+
+- **실행**: `prismlauncher --dir <prism> --launch <팩> [--server <주소>] [--profile <계정>]`
+  - `--launch`로 실행하면 Prism 메인 창 없이 바로 게임이 실행되고, 게임이 끝나면 Prism도 종료됩니다.
+  - 기본 계정이 오프라인 계정이면 Microsoft 계정을 `--profile`로 지정합니다.
+- **첫 실행**: `prismlauncher.cfg`가 없으면 언어(한국어), Java 자동 설치/선택, 테마를 미리 채웁니다.
+  Prism의 첫 실행 마법사에는 Microsoft 로그인 페이지만 남습니다. 앱의 로그인 버튼이 이 창을 엽니다.
+- **Prism 자동 업데이트**: `prismlauncher_update.cfg`의 `auto_check=false`로 끕니다. 버전은 이 런처의 배포 패키지가 관리합니다.
+- **설정 파일 형식**: `instance.cfg`, `prismlauncher.cfg`는 Qt INI 형식(`[General]`, `ConfigVersion=1.3`)입니다.
+  런처는 필요한 키만 바꾸고, 유저나 Prism이 쓴 다른 설정은 그대로 둡니다.
+- **게임 실행 감지**: 이 인스턴스 경로로 실행된 Java 프로세스가 있으면 동기화하지 않습니다.
+  Windows에서는 실행 중인 게임이 jar 파일을 잡고 있어서 교체가 실패하기 때문입니다.
+
 ### 인스턴스 구조
 
 ```
@@ -160,8 +187,11 @@ cargo clippy --all-targets
 - [x] `mcl-pack publish`: 로컬 폴더 / `.mrpack` 레이어, 정책, 버전 관리, 롤백
 - [x] `mcl-pack`: Modrinth 프로젝트, CurseForge 모드팩(API, zip) 레이어
 - [x] `mcl-sync`: 다운로드, 백업, 상태 저장, Prism 인스턴스 생성 및 실행
-- [ ] Prism 실제 동작 확인 (instance.cfg 형식, `--launch`/`--server`, accounts.json)
+- [x] Prism 연동을 Prism 11.1.1 소스 기준으로 확인 (instance.cfg 형식, `--launch`/`--server`/`--profile`, accounts.json, mmc-pack.json)
+- [ ] 실제 Windows + Prism에서 실행 확인
 - [x] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
 - [x] Windows 포터블 패키지 빌드 (GitHub Actions)
-- [ ] Prism 첫 실행 설정 미리 채우기 (언어, 자동 업데이트 끄기 등)
+- [x] Prism 첫 실행 설정 미리 채우기 (언어, Java 자동, 테마, 자동 업데이트 끄기)
+- [x] 게임 실행 중 동기화 막기
+- [x] 팩별 메모리 / JVM 인자
 - [ ] 런처 자체 업데이트

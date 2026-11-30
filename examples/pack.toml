@@ -52,3 +52,9 @@ dir = "client-extra"
 "config/neoforge-common.toml" = "overwrite"
 "options.txt" = "once"
 "servers.dat" = "once"
+
+# (선택) 실행 설정. 메모리는 "최소 보장" 값이라, 유저가 더 크게 잡아 둔 값은 줄이지 않는다.
+[instance]
+memory = 8192                # 최대 메모리 (MB)
+# min-memory = 2048          # 최소 메모리 (MB)
+# jvm-args = "-XX:+UseZGC"   # 지정하면 항상 이 값으로 맞춤

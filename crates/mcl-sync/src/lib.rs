@@ -10,7 +10,9 @@
 //! 6. [`prism::Prism::launch`] 로 실행한다.
 
 pub mod diff;
+pub mod game;
 pub mod http;
+pub mod ini;
 pub mod prism;
 pub mod remote;
 pub mod scan;

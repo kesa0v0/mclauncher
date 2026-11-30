@@ -21,6 +21,13 @@ export interface Pack {
 export interface Account {
   name: string;
   active: boolean;
+  /** Microsoft 계정 여부. 오프라인 계정은 로그인으로 치지 않는다. */
+  msa: boolean;
+}
+
+/** 표시할 계정: 기본 Microsoft 계정, 없으면 첫 Microsoft 계정 */
+export function primaryAccount(accounts: Account[]): Account | null {
+  return accounts.find((a) => a.msa && a.active) ?? accounts.find((a) => a.msa) ?? null;
 }
 
 export interface Progress {

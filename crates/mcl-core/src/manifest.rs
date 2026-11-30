@@ -73,7 +73,30 @@ pub struct Manifest {
     /// 실행 후 바로 접속할 서버 주소 (예: `mc.example.com:25565`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<String>,
+    /// 인스턴스(Prism) 설정
+    #[serde(default, skip_serializing_if = "InstanceSettings::is_empty")]
+    pub instance: InstanceSettings,
     pub files: Vec<FileEntry>,
+}
+
+/// 팩이 권장하는 실행 설정.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstanceSettings {
+    /// 최소 메모리 할당 (MB). 유저가 더 크게 잡아 두었으면 그대로 둔다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_memory: Option<u32>,
+    /// 최대 메모리 할당 (MB). 유저가 더 크게 잡아 두었으면 그대로 둔다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_memory: Option<u32>,
+    /// 추가 JVM 인자. 지정하면 항상 이 값으로 맞춘다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jvm_args: Option<String>,
+}
+
+impl InstanceSettings {
+    pub fn is_empty(&self) -> bool {
+        self == &InstanceSettings::default()
+    }
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -116,6 +139,7 @@ impl Manifest {
             && self.loader == other.loader
             && self.title == other.title
             && self.server == other.server
+            && self.instance == other.instance
             && self.files == other.files
     }
 }
@@ -175,6 +199,7 @@ mod tests {
             minecraft: "1.21.1".into(),
             title: None,
             server: None,
+            instance: Default::default(),
             loader: Loader {
                 kind: LoaderKind::Neoforge,
                 version: "21.1.77".into(),

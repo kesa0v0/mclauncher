@@ -140,7 +140,7 @@ fn full_cycle() {
         serde_json::from_str(&read(&inst.dir.join("mmc-pack.json"))).unwrap();
     assert_eq!(mmc["components"][1]["uid"], "net.neoforged");
     assert_eq!(mmc["components"][1]["version"], "21.1.77");
-    assert!(read(&inst.dir.join("instance.cfg")).contains("name=메인 서버"));
+    assert!(read(&inst.dir.join("instance.cfg")).contains("name=\"메인 서버\""));
 
     // 다시 하면 할 일 없음
     let p = sync::prepare(&inst, remote.manifest("main").unwrap()).unwrap();

@@ -109,6 +109,8 @@ struct PackView {
 struct AccountView {
     name: String,
     active: bool,
+    /// Microsoft 계정 여부 (오프라인 계정으로는 서버에 접속할 수 없음)
+    msa: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -223,7 +225,7 @@ fn accounts() -> CmdResult<Vec<AccountView>> {
         .accounts()
         .map_err(|e| format!("{e:#}"))?
         .into_iter()
-        .map(|a| AccountView { name: a.name, active: a.active })
+        .map(|a| AccountView { name: a.name, active: a.active, msa: a.msa })
         .collect())
 }
 
@@ -257,6 +259,9 @@ async fn start_sync(app: AppHandle, pack: String) -> CmdResult<SyncPlanView> {
         let manifest = remote.manifest(&pack)?;
         let prism = prism();
         let inst = prism.instance(&pack);
+        if mcl_sync::game::is_running(&inst) {
+            anyhow::bail!("게임이 실행 중이에요. 게임을 종료한 뒤 다시 시도하세요.");
+        }
         let title = manifest.title.clone().unwrap_or_else(|| pack.clone());
         prism.write_instance(&inst, &manifest, &title)?;
 
@@ -338,7 +343,11 @@ fn launch(pack: String, server: Option<String>) -> CmdResult<()> {
     if !mcl_core::is_valid_ident(&pack) {
         return Err("잘못된 팩 이름".into());
     }
-    prism()
+    let prism = prism();
+    if mcl_sync::game::is_running(&prism.instance(&pack)) {
+        return Err("이미 게임이 실행 중이에요.".into());
+    }
+    prism
         .launch(&pack, server.as_deref())
         .map(drop)
         .map_err(|e| format!("{e:#}"))

@@ -10,8 +10,8 @@ pub mod relpath;
 
 pub use hash::{hash_file, hash_reader, object_rel_path, Digest};
 pub use manifest::{
-    FileEntry, Loader, LoaderKind, Manifest, ManifestError, PackIndex, PackIndexEntry, Policy,
-    SCHEMA_VERSION,
+    FileEntry, InstanceSettings, Loader, LoaderKind, Manifest, ManifestError, PackIndex,
+    PackIndexEntry, Policy, SCHEMA_VERSION,
 };
 pub use plan::{plan, Action, InstalledFile, InstalledState, LocalState, Plan};
 pub use relpath::{PathError, RelPath};

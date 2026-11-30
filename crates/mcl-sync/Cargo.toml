@@ -16,6 +16,7 @@ ureq = "2"
 similar = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive", "env"] }
+sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
 
 [dev-dependencies]
 mcl-pack = { path = "../mcl-pack" }

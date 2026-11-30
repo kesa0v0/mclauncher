@@ -154,6 +154,7 @@ mod tests {
             minecraft: "1.21.1".into(),
             title: None,
             server: None,
+            instance: Default::default(),
             loader: Loader {
                 kind: LoaderKind::Neoforge,
                 version: "x".into(),
