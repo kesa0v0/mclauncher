@@ -108,7 +108,11 @@ mod tests {
         std::fs::copy("/bin/sleep", &fake_java).unwrap();
         // Prism처럼 게임 폴더를 작업 디렉터리로 실행
         std::fs::create_dir_all(inst.game_dir()).unwrap();
+        // 일부 환경의 sleep 은 argv[0] 으로 동작을 고르는 통합 바이너리(coreutils)라서
+        // 파일 이름은 java 로 두고 argv[0] 만 sleep 으로 넘긴다.
+        use std::os::unix::process::CommandExt;
         let mut child = std::process::Command::new(&fake_java)
+            .arg0("sleep")
             .arg("30")
             .current_dir(inst.game_dir())
             .spawn()
