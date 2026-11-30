@@ -36,6 +36,16 @@ enum Cmd {
         /// CurseForge API 키 (curseforge 레이어에 필요)
         #[arg(long, env = "MCL_CURSEFORGE_KEY", hide_env_values = true)]
         curseforge_key: Option<String>,
+        /// 변경 로그 메모 (플레이어 런처에 표시)
+        #[arg(long)]
+        notes: Option<String>,
+    },
+    /// 배포한 버전의 메모 수정
+    Notes {
+        pack: String,
+        version: String,
+        /// 비우면 메모 삭제
+        notes: Option<String>,
     },
     /// 배포된 버전 목록
     Versions { pack: String },
@@ -71,6 +81,7 @@ fn main() -> Result<()> {
             version,
             force,
             curseforge_key,
+            notes,
         } => {
             let args = PublishArgs {
                 config,
@@ -78,6 +89,7 @@ fn main() -> Result<()> {
                 version,
                 force,
                 curseforge_key,
+                notes,
                 log: Default::default(),
             };
             match publish::publish(&args, &HttpFetcher::new())? {
@@ -160,6 +172,14 @@ fn main() -> Result<()> {
                 ),
                 None => println!("배포된 런처 없음"),
             }
+        }
+        Cmd::Notes {
+            pack,
+            version,
+            notes,
+        } => {
+            publish::set_notes(&cli.out, &pack, &version, notes)?;
+            println!("{pack} {version} 메모 저장");
         }
         Cmd::Rollback { pack, version } => {
             let m = publish::rollback(&cli.out, &pack, &version)?;

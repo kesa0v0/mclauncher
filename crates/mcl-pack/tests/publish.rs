@@ -53,6 +53,7 @@ dir = "extras"
         version: Some("v1".into()),
         force: false,
         curseforge_key: None,
+        notes: None,
         log: Default::default(),
     };
     let Outcome::Published { manifest: m, .. } = publish(&args, &http).unwrap() else {
@@ -109,6 +110,18 @@ dir = "extras"
         panic!()
     };
     assert_eq!(diff.changed, vec!["mods/server-mod.jar"]);
+
+    // 변경 로그: 최신순, 메모는 나중에 고칠 수 있음
+    let log = mcl_pack::publish::changelog(&out, "main").unwrap();
+    let vs: Vec<_> = log.entries.iter().map(|e| e.version.as_str()).collect();
+    assert_eq!(vs, ["v2", "v1"]);
+    assert_eq!(log.entries[0].changed, ["mods/server-mod.jar"]);
+    assert!(log.entries[0].notes.is_none());
+    mcl_pack::publish::set_notes(&out, "main", "v2", Some(" 서버 모드 수정\r\n2줄 ".into()))
+        .unwrap();
+    let log = mcl_pack::publish::changelog(&out, "main").unwrap();
+    assert_eq!(log.entries[0].notes.as_deref(), Some("서버 모드 수정\n2줄"));
+    assert!(mcl_pack::publish::set_notes(&out, "main", "nope", None).is_err());
 
     assert_eq!(
         versions(&out, "main").unwrap(),

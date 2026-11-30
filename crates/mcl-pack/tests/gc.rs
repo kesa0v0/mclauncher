@@ -20,6 +20,7 @@ fn do_publish(root: &Path, version: &str) {
         version: Some(version.into()),
         force: false,
         curseforge_key: None,
+        notes: None,
         log: Default::default(),
     };
     assert!(matches!(

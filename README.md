@@ -26,6 +26,7 @@ public/
 ├─ packs/index.json                  배포 중인 팩 목록
 ├─ packs/<pack>/latest.json          현재 버전 manifest
 ├─ packs/<pack>/versions/<ver>.json  과거 버전 (롤백용)
+├─ packs/<pack>/changelog.json       변경 로그 (버전별 메모, 추가/삭제/변경 파일)
 ├─ launcher/latest.json              런처 자동 업데이트 정보
 └─ objects/<sha256 앞 2자>/<sha256>   파일 본문 (내용 주소, 불변 → 영구 캐시 가능)
 ```
@@ -43,7 +44,7 @@ https://mcl.example.com/admin/    관리자 화면 (Traefik + Authentik forward 
 
 관리자 화면에서 할 수 있는 일:
 - 팩 만들기, `pack.toml` 편집 (저장 전 검증, 없는 경로 경고)
-- 배포(진행 로그 실시간 표시), 강제 배포, 버전 기록과 변경 내역, 되돌리기
+- 배포(진행 로그 실시간 표시, 변경 메모), 강제 배포, 버전 기록과 변경 내역, 메모 수정, 되돌리기
 - 팩 작업 폴더 파일 관리: `extras/`에 클라이언트 전용 파일 업로드 (끌어다 놓기 가능)
 - 런처 배포: `mclauncher.exe`를 올리면 플레이어 런처가 자동으로 업데이트
 - 저장 공간 정리 (미리보기 → 실행)
@@ -89,7 +90,10 @@ cd crates/mcl-server/ui && npm install && npm run dev     # /api 는 로컬 서�
 cargo build --release -p mcl-pack
 
 # 배포 (내용이 바뀌지 않았으면 새 버전을 만들지 않음)
-mcl-pack --out /srv/mcl-public publish pack.toml
+mcl-pack --out /srv/mcl-public publish pack.toml --notes "JEI 업데이트, 미니맵 추가"
+
+# 배포한 버전의 메모 고치기
+mcl-pack --out /srv/mcl-public notes main 20261130-120000 "JEI 업데이트"
 
 # 버전 목록과 롤백
 mcl-pack --out /srv/mcl-public versions main
@@ -198,8 +202,22 @@ npm run dev          # 브라우저에서 http://localhost:1420 → 가짜 백�
 npx tauri dev        # 실제 앱 (Linux는 webkit2gtk-4.1 개발 패키지 필요)
 ```
 
-브라우저 미리보기에서는 `?scenario=fresh|conflict|noserver|update`로 상황을 바꿔 볼 수 있습니다.
+브라우저 미리보기에서는 `?scenario=fresh|conflict|noserver|update|crash`로 상황을 바꿔 볼 수 있습니다.
 실제 앱은 개발 중에 `MCL_HOME`(설정 파일 폴더), `MCL_SERVER`, `MCL_PRISM_DIR` 환경변수로 경로를 바꿀 수 있습니다.
+
+### 변경 로그
+
+팩에 업데이트가 있으면 런처가 설치된 버전 이후의 변경 내용을 버전별로 보여 줍니다.
+배포할 때 적은 메모와 함께, 모드는 추가 / 업데이트 / 삭제로 나눠 보여 주고 그 밖의 파일은 개수만 표시합니다.
+모드 업데이트는 파일 이름에서 버전 숫자 앞부분이 같은 파일이 바뀐 것으로 판단합니다 (`jei-1.21.1-...-19.21.jar` → `jei`).
+
+### 문제 해결
+
+- 런처 동작(시작, 동기화, 실행, 오류)은 `logs/mclauncher.log`에 남습니다 (1MB를 넘으면 `mclauncher.1.log`로 넘김).
+- 게임이 끝난 뒤 실행 이후에 생긴 크래시 리포트(`crash-reports/*.txt`, JVM `hs_err_pid*.log`)가 있으면
+  "게임이 비정상 종료됐어요" 배너와 함께 리포트 열기 버튼을 보여 줍니다.
+- 설정 → "진단 정보 복사"는 런처 버전, 서버 주소, Prism 상태, 계정 수(이름 제외), 팩별 설치 버전,
+  런처 로그 끝부분, 게임 로그(`latest.log`) 끝부분을 클립보드에 복사합니다. 플레이어가 관리자에게 붙여 넣어 보내면 됩니다.
 
 ### 자동 업데이트
 
@@ -289,3 +307,5 @@ cargo clippy --all-targets
 - [x] 팩별 메모리 / JVM 인자
 - [x] 런처 자동 업데이트
 - [x] 서버 전용 모드 자동 제외 (Modrinth 조회, `[side]` 규칙)
+- [x] 변경 로그 (배포 메모, 업데이트 내용 표시)
+- [x] 문제 해결: 런처 로그, 크래시 감지, 진단 정보 복사

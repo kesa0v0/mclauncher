@@ -7,6 +7,14 @@ export interface ConfigView {
   server: string | null;
   prismDir: string;
   prismFound: boolean;
+  /** 런처 버전 */
+  version: string;
+  logDir: string;
+}
+
+export interface CrashInfo {
+  pack: string;
+  summary: string | null;
 }
 
 export interface Pack {
@@ -66,6 +74,15 @@ export interface UpdateInfo {
   size: number;
 }
 
+export interface ChangelogEntry {
+  version: string;
+  publishedAt: string;
+  notes: string | null;
+  added: string[];
+  removed: string[];
+  changed: string[];
+}
+
 export type Choice = "remote" | "local";
 
 export interface Backend {
@@ -80,6 +97,14 @@ export interface Backend {
   launch(pack: string, server: string | null): Promise<void>;
   /** 서버에 다른 런처가 있으면 그 정보 */
   checkUpdate(): Promise<UpdateInfo | null>;
+  /** 설치된 버전 이후의 변경 로그 (최신순) */
+  changelog(pack: string): Promise<ChangelogEntry[]>;
+  openLogs(): Promise<void>;
+  openCrash(): Promise<void>;
+  /** 관리자에게 보낼 진단 정보 텍스트 */
+  diagnostics(pack: string | null): Promise<string>;
+  /** 게임이 크래시 리포트를 남기고 끝나면 호출된다. 반환값은 구독 해제 함수 */
+  onCrash(cb: (c: CrashInfo) => void): Promise<() => void>;
   /** 새 런처로 교체하고 다시 시작한다 (성공하면 돌아오지 않음) */
   installUpdate(): Promise<void>;
 }
@@ -102,6 +127,11 @@ const tauriBackend: Backend = {
   finishSync: (pack, resolutions) => invoke("finish_sync", { pack, resolutions }),
   launch: (pack, server) => invoke("launch", { pack, server }),
   checkUpdate: () => invoke("check_update"),
+  changelog: (pack) => invoke("changelog", { pack }),
+  openLogs: () => invoke("open_logs"),
+  openCrash: () => invoke("open_crash"),
+  diagnostics: (pack) => invoke("diagnostics", { pack }),
+  onCrash: (cb) => listen<CrashInfo>("game-crashed", (e) => cb(e.payload)),
   installUpdate: () => invoke("install_update"),
 };
 

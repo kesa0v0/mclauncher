@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Modal } from "./Dialogs";
 import { api, formatBytes, formatTime, type Diff, type FileEntry, type PackDetail } from "./api";
 
 type Tab = "overview" | "versions" | "config" | "files";
@@ -14,7 +15,7 @@ interface Props {
   refreshKey: number;
   busy: boolean;
   curseforgeKey: boolean;
-  onPublish: (force: boolean) => void;
+  onPublish: (force: boolean, notes: string) => void;
   onChanged: () => void;
   onError: (e: string) => void;
 }
@@ -24,6 +25,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function PackView({ name, refreshKey, busy, curseforgeKey, onPublish, onChanged, onError }: Props) {
   const [tab, setTab] = useState<Tab>("overview");
   const [detail, setDetail] = useState<PackDetail | null>(null);
+  const [publishing, setPublishing] = useState(false);
 
   useEffect(() => {
     api.pack(name).then(setDetail).catch((e) => onError(msg(e)));
@@ -42,10 +44,7 @@ export function PackView({ name, refreshKey, busy, curseforgeKey, onPublish, onC
           </div>
         </div>
         <div className="pack-actions">
-          <button className="btn btn-ghost" disabled={busy || !detail.configured} onClick={() => onPublish(true)} title="내용이 같아도 새 버전을 만듭니다">
-            강제 배포
-          </button>
-          <button className="btn btn-primary btn-lg" disabled={busy || !detail.configured || !!detail.configError} onClick={() => onPublish(false)}>
+          <button className="btn btn-primary btn-lg" disabled={busy || !detail.configured || !!detail.configError} onClick={() => setPublishing(true)}>
             {busy ? "작업 중…" : "배포"}
           </button>
         </div>
@@ -68,6 +67,15 @@ export function PackView({ name, refreshKey, busy, curseforgeKey, onPublish, onC
         ))}
       </div>
 
+      {publishing && (
+        <PublishDialog
+          onClose={() => setPublishing(false)}
+          onPublish={(force, notes) => {
+            setPublishing(false);
+            onPublish(force, notes);
+          }}
+        />
+      )}
       {tab === "overview" && <Overview d={detail} />}
       {tab === "versions" && <Versions d={detail} busy={busy} onChanged={onChanged} onError={onError} />}
       {tab === "config" && <Config name={name} curseforgeKey={curseforgeKey} onChanged={onChanged} />}
@@ -136,19 +144,33 @@ function Versions({ d, busy, onChanged, onError }: { d: PackDetail; busy: boolea
       </thead>
       <tbody>
         {d.versionList.map((v) => (
-          <VersionRow key={v.version} v={v} open={open === v.version} diff={open === v.version ? diff : null} busy={busy} onToggle={() => toggle(v.version)} onRollback={() => rollback(v.version)} />
+          <VersionRow key={v.version} pack={d.name} v={v} open={open === v.version} diff={open === v.version ? diff : null} busy={busy} onToggle={() => toggle(v.version)} onRollback={() => rollback(v.version)} onSaved={onChanged} onError={onError} />
         ))}
       </tbody>
     </table>
   );
 }
 
-function VersionRow({ v, open, diff, busy, onToggle, onRollback }: { v: PackDetail["versionList"][number]; open: boolean; diff: Diff | null; busy: boolean; onToggle: () => void; onRollback: () => void }) {
+function VersionRow({ pack, v, open, diff, busy, onToggle, onRollback, onSaved, onError }: { pack: string; v: PackDetail["versionList"][number]; open: boolean; diff: Diff | null; busy: boolean; onToggle: () => void; onRollback: () => void; onSaved: () => void; onError: (e: string) => void }) {
+  const [notes, setNotes] = useState(v.notes ?? "");
+  const [saving, setSaving] = useState(false);
+  async function saveNotes() {
+    setSaving(true);
+    try {
+      await api.setNotes(pack, v.version, notes);
+      onSaved();
+    } catch (e) {
+      onError(msg(e));
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <>
       <tr className={v.current ? "current" : ""}>
-        <td className="mono">
-          {v.version} {v.current && <span className="chip chip-ok">현재</span>}
+        <td>
+          <span className="mono">{v.version}</span> {v.current && <span className="chip chip-ok">현재</span>}
+          {v.notes && <div className="version-notes">{v.notes}</div>}
         </td>
         <td>{formatTime(v.publishedAt)}</td>
         <td>
@@ -174,6 +196,14 @@ function VersionRow({ v, open, diff, busy, onToggle, onRollback }: { v: PackDeta
       {open && (
         <tr className="diff-row">
           <td colSpan={5}>
+            {v.inChangelog && (
+              <div className="notes-editor">
+                <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="변경 메모 (플레이어 런처에 표시돼요)" />
+                <button className="btn btn-sm btn-secondary" disabled={saving || notes === (v.notes ?? "")} onClick={saveNotes}>
+                  메모 저장
+                </button>
+              </div>
+            )}
             {diff ? (
               <ul className="diff-list">
                 {diff.added.map((p) => (
@@ -401,5 +431,31 @@ function Files({ name, onError }: { name: string; onError: (e: string) => void }
         </table>
       )}
     </div>
+  );
+}
+
+function PublishDialog({ onClose, onPublish }: { onClose: () => void; onPublish: (force: boolean, notes: string) => void }) {
+  const [notes, setNotes] = useState("");
+  const [force, setForce] = useState(false);
+  return (
+    <Modal title="배포" onClose={onClose}>
+      <label className="field">
+        <span>변경 메모 (선택)</span>
+        <textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={"예: JEI 업데이트, 미니맵 모드 추가"} autoFocus />
+        <small>업데이트가 있는 플레이어의 런처에 추가·삭제된 모드 목록과 함께 보여요. 배포 후 버전 탭에서 고칠 수 있어요.</small>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
+        내용이 같아도 새 버전 만들기
+      </label>
+      <div className="modal-actions">
+        <button className="btn btn-ghost" onClick={onClose}>
+          취소
+        </button>
+        <button className="btn btn-primary" onClick={() => onPublish(force, notes)}>
+          배포
+        </button>
+      </div>
+    </Modal>
   );
 }

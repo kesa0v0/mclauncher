@@ -9,6 +9,8 @@ export interface VersionSummary {
   changed: number;
   removed: number;
   current: boolean;
+  notes: string | null;
+  inChangelog: boolean;
 }
 
 export interface PackSummary {
@@ -87,7 +89,8 @@ export const api = {
   diff: (name: string, version: string) => call<{ previous: string | null; diff: Diff }>("GET", `packs/${name}/versions/${enc(version)}/diff`),
   config: (name: string) => call<{ text: string }>("GET", `packs/${name}/config`),
   saveConfig: (name: string, text: string) => call<{ warnings: string[] }>("PUT", `packs/${name}/config`, { text }),
-  publish: (name: string, force: boolean) => call<{ id: number }>("POST", `packs/${name}/publish`, { force }),
+  publish: (name: string, force: boolean, notes: string) => call<{ id: number }>("POST", `packs/${name}/publish`, { force, notes }),
+  setNotes: (name: string, version: string, notes: string) => call("PUT", `packs/${name}/versions/${enc(version)}/notes`, { notes }),
   rollback: (name: string, version: string) => call("POST", `packs/${name}/rollback`, { version }),
   gc: (keepVersions: number | null, dryRun: boolean) => call<{ id: number }>("POST", "gc", { keepVersions, dryRun }),
   jobs: () => call<Job[]>("GET", "jobs"),

@@ -18,6 +18,7 @@
   --diff-del: #fbe5e3;
   --diff-hunk: #e8ecf7;
   --shadow: 0 10px 40px rgb(0 0 0 / 0.18);
+  --chg: #1f5fbf;
   --radius: 10px;
   color-scheme: light;
 }
@@ -42,6 +43,7 @@
     --diff-add: #1f3a1d;
     --diff-del: #43201d;
     --diff-hunk: #232a3b;
+    --chg: #8ab4f8;
     --shadow: 0 10px 40px rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
@@ -638,4 +640,71 @@ pre,
 .d-head {
   color: var(--text-2);
   font-weight: 600;
+}
+
+/* ── 변경 로그 ── */
+.changelog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.changelog h2 {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+.cl-entry {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.cl-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.cl-head .muted {
+  font-size: 12px;
+}
+.cl-notes {
+  margin: 6px 0 4px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.cl-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+.cl-list li {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+.cl-other {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.add {
+  color: var(--accent-text);
+}
+.chg {
+  color: var(--chg);
+}
+.del {
+  color: var(--error);
+}
+
+.muted {
+  color: var(--text-2);
+}
+.row-buttons {
+  display: flex;
+  gap: 8px;
+}
+.crash-summary {
+  margin-top: 4px !important;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace !important;
+  font-size: 12px;
 }

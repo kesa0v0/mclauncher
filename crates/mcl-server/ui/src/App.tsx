@@ -112,7 +112,7 @@ export default function App() {
               refreshKey={refreshKey}
               busy={running}
               curseforgeKey={me?.curseforgeKey ?? false}
-              onPublish={(force) => startJob(() => api.publish(selected, force))}
+              onPublish={(force, notes) => startJob(() => api.publish(selected, force, notes))}
               onChanged={refresh}
               onError={setError}
             />

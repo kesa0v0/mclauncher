@@ -300,19 +300,40 @@ async fn full_admin_flow() {
         &app,
         "POST",
         "/admin/api/packs/main/publish",
-        json!({ "version": "v2" }),
+        json!({ "version": "v2", "notes": "서버 모드 업데이트" }),
     )
     .await
     .json()["id"]
         .as_u64()
         .unwrap();
     wait_job(&app, id).await;
+    let log: Value = serde_json::from_slice(
+        &std::fs::read(root.join("public/packs/main/changelog.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(log["entries"][0]["notes"], "서버 모드 업데이트");
+    assert_eq!(log["entries"][0]["changed"], json!(["mods/server-mod.jar"]));
+    // 메모 수정
+    let r = admin_post(
+        &app,
+        "PUT",
+        "/admin/api/packs/main/versions/v1/notes",
+        json!({ "notes": "첫 배포" }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
     let detail = admin_get(&app, "/admin/api/packs/main").await.json();
     assert_eq!(detail["current"], "v2");
     assert_eq!(detail["title"], "메인 서버");
     let versions = detail["versionList"].as_array().unwrap();
     assert_eq!(versions.len(), 2);
     let v2 = versions.iter().find(|v| v["version"] == "v2").unwrap();
+    assert_eq!(v2["notes"], "서버 모드 업데이트");
+    let v1 = versions.iter().find(|v| v["version"] == "v1").unwrap();
+    assert_eq!(
+        (v1["notes"].as_str(), v1["inChangelog"].as_bool()),
+        (Some("첫 배포"), Some(true))
+    );
     assert_eq!(
         (v2["changed"].as_u64(), v2["current"].as_bool()),
         (Some(1), Some(true))

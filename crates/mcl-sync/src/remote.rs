@@ -5,7 +5,9 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
-use mcl_core::{object_rel_path, FileEntry, LauncherRelease, Manifest, PackIndex, LAUNCHER_LATEST};
+use mcl_core::{
+    object_rel_path, Changelog, FileEntry, LauncherRelease, Manifest, PackIndex, LAUNCHER_LATEST,
+};
 use sha2::{Digest, Sha256};
 
 use crate::http::{get_json, Http, HttpStatus};
@@ -43,6 +45,21 @@ impl<'a> Remote<'a> {
             bail!("manifest의 팩 이름이 다름: {}", m.pack);
         }
         Ok(m)
+    }
+
+    /// 팩 변경 로그. 변경 로그 기능 이전에 배포한 팩이면 빈 목록.
+    pub fn changelog(&self, pack: &str) -> Result<Changelog> {
+        if !mcl_core::is_valid_ident(pack) {
+            bail!("잘못된 팩 이름: {pack:?}");
+        }
+        let url = format!("{}/packs/{pack}/changelog.json", self.base);
+        match get_json(self.http, &url) {
+            Ok(c) => Ok(c),
+            Err(e) if e.downcast_ref::<HttpStatus>().is_some_and(|s| s.0 == 404) => {
+                Ok(Changelog::default())
+            }
+            Err(e) => Err(e.context("변경 로그를 가져올 수 없음")),
+        }
     }
 
     /// 배포된 런처 정보. 배포한 적이 없으면 None.

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use mcl_core::{FileEntry, Manifest, PackIndex, Policy, SCHEMA_VERSION};
+use mcl_core::{Changelog, ChangelogEntry, FileEntry, Manifest, PackIndex, Policy, SCHEMA_VERSION};
 use serde::{de::DeserializeOwned, Serialize};
 
 use crate::config::{PackConfig, RulePolicy};
@@ -24,6 +24,8 @@ pub struct PublishArgs {
     pub version: Option<String>,
     pub force: bool,
     pub curseforge_key: Option<String>,
+    /// 변경 로그에 남길 메모 (플레이어 런처에 표시)
+    pub notes: Option<String>,
     pub log: Logger,
 }
 
@@ -157,6 +159,17 @@ pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
     let diff = diff(previous.as_ref(), &manifest);
 
     write_json(&version_path, &manifest)?;
+    let changelog_path = pack_dir.join("changelog.json");
+    let mut changelog: Changelog = read_json_opt(&changelog_path)?.unwrap_or_default();
+    changelog.push(ChangelogEntry {
+        version: manifest.version.clone(),
+        published_at: manifest.published_at.clone(),
+        notes: clean_notes(args.notes.clone()),
+        added: diff.added.clone(),
+        removed: diff.removed.clone(),
+        changed: diff.changed.clone(),
+    });
+    write_json(&changelog_path, &changelog)?;
     set_latest(&args.out, &manifest)?;
     Ok(Outcome::Published {
         manifest,
@@ -196,6 +209,31 @@ fn set_latest(out: &Path, m: &Manifest) -> Result<()> {
     let mut index: PackIndex = read_json_opt(&index_path)?.unwrap_or_default();
     index.upsert(m);
     write_json(&index_path, &index)
+}
+
+pub(crate) fn clean_notes(n: Option<String>) -> Option<String> {
+    n.map(|n| n.trim().replace("\r\n", "\n"))
+        .filter(|n| !n.is_empty())
+}
+
+pub fn changelog(out: &Path, pack: &str) -> Result<Changelog> {
+    if !mcl_core::is_valid_ident(pack) {
+        bail!("잘못된 팩 이름");
+    }
+    Ok(read_json_opt(&out.join("packs").join(pack).join("changelog.json"))?.unwrap_or_default())
+}
+
+/// 이미 배포한 버전의 메모를 바꾼다. 변경 로그에 그 버전이 없으면 (기능 도입 전 버전) 오류.
+pub fn set_notes(out: &Path, pack: &str, version: &str, notes: Option<String>) -> Result<()> {
+    let _lock = Lock::acquire(out)?;
+    let mut c = changelog(out, pack)?;
+    let e = c
+        .entries
+        .iter_mut()
+        .find(|e| e.version == version)
+        .with_context(|| format!("변경 로그에 없는 버전: {version}"))?;
+    e.notes = clean_notes(notes);
+    write_json(&out.join("packs").join(pack).join("changelog.json"), &c)
 }
 
 /// (버전, 현재 버전 여부) 목록. 오래된 순.

@@ -9,6 +9,7 @@
 //! 5. [`sync::apply`] 로 백업 후 적용하고 상태를 저장한다.
 //! 6. [`prism::Prism::launch`] 로 실행한다.
 
+pub mod diag;
 pub mod diff;
 pub mod game;
 pub mod http;

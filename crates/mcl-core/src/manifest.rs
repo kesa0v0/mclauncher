@@ -6,6 +6,7 @@
 //! ├─ packs/index.json                  PackIndex  (배포 중인 팩 목록)
 //! ├─ packs/<pack>/latest.json          Manifest   (현재 버전)
 //! ├─ packs/<pack>/versions/<ver>.json  Manifest   (과거 버전, 롤백용)
+//! ├─ packs/<pack>/changelog.json       Changelog  (버전별 메모와 변경 파일)
 //! └─ objects/<sha256 앞 2자>/<sha256>   파일 본문 (내용 주소 저장, 불변)
 //! ```
 

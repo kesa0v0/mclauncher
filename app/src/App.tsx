@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, errorText, formatBytes, isMock, primaryAccount, type Account, type ApplyResult, type Choice, type ConfigView, type Pack, type Progress, type SyncPlan, type UpdateInfo } from "./api";
+import { api, errorText, formatBytes, isMock, primaryAccount, type Account, type ApplyResult, type Choice, type ConfigView, type Pack, type Progress, type ChangelogEntry, type CrashInfo, type SyncPlan, type UpdateInfo } from "./api";
+import { Changelog } from "./components/Changelog";
 import { ConflictDialog } from "./components/ConflictDialog";
 import { LoginDialog } from "./components/LoginDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -23,10 +24,27 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [changes, setChanges] = useState<ChangelogEntry[]>([]);
+  const [crash, setCrash] = useState<CrashInfo | null>(null);
 
   const account = primaryAccount(accounts);
   const pack = packs?.find((p) => p.name === selected) ?? null;
   const busy = phase.kind !== "idle";
+  const hasUpdate = !!pack?.installedVersion && pack.installedVersion !== pack.version;
+
+  // 업데이트가 있는 팩이면 설치된 버전 이후의 변경 로그를 보여준다
+  useEffect(() => {
+    setChanges([]);
+    if (!pack || !hasUpdate) return;
+    let alive = true;
+    api
+      .changelog(pack.name)
+      .then((c) => alive && setChanges(c))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [pack?.name, pack?.version, pack?.installedVersion, hasUpdate]);
 
   const refreshAccounts = useCallback(async () => {
     try {
@@ -58,6 +76,25 @@ export default function App() {
     // 업데이트 확인 실패는 런처 사용에 지장이 없으므로 조용히 넘어간다
     api.checkUpdate().then(setUpdate).catch(() => {});
   }, [refreshPacks, refreshAccounts]);
+
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    let dead = false;
+    api.onCrash((c) => setCrash(c)).then((f) => (dead ? f() : (off = f)));
+    return () => {
+      dead = true;
+      off?.();
+    };
+  }, []);
+
+  async function copyDiagnostics(packName: string) {
+    try {
+      await navigator.clipboard.writeText(await api.diagnostics(packName));
+      setNotice("진단 정보를 복사했어요. 서버 관리자에게 붙여 넣어 보내 주세요.");
+    } catch (e) {
+      setError(`복사하지 못했어요: ${errorText(e)}`);
+    }
+  }
 
   async function installUpdate() {
     setUpdating(true);
@@ -213,6 +250,25 @@ export default function App() {
               </button>
             </div>
           )}
+          {crash && (
+            <div className="banner banner-error" role="alert">
+              <div>
+                <strong>게임이 비정상 종료됐어요</strong>
+                {crash.summary && <pre className="crash-summary">{crash.summary}</pre>}
+              </div>
+              <div className="banner-actions">
+                <button className="btn btn-secondary btn-sm" onClick={() => api.openCrash().catch((e) => setError(errorText(e)))}>
+                  크래시 리포트 열기
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => copyDiagnostics(crash.pack)}>
+                  진단 정보 복사
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setCrash(null)}>
+                  닫기
+                </button>
+              </div>
+            </div>
+          )}
           {notice && !error && (
             <div className="banner banner-ok" role="status">
               {notice}
@@ -254,6 +310,7 @@ export default function App() {
               )}
             </section>
           )}
+          {pack && hasUpdate && <Changelog entries={changes} />}
         </main>
       </div>
 
@@ -273,6 +330,7 @@ export default function App() {
       {showSettings && config && (
         <SettingsDialog
           config={config}
+          pack={selected}
           onClose={() => setShowSettings(false)}
           onSaved={async () => {
             setShowSettings(false);

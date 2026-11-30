@@ -1981,6 +1981,7 @@ name = "mclauncher"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "mcl-core",
  "mcl-sync",
  "serde",

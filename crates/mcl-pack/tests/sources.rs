@@ -16,6 +16,7 @@ fn args(root: &Path, key: Option<&str>) -> PublishArgs {
         version: None,
         force: false,
         curseforge_key: key.map(String::from),
+        notes: None,
         log: Default::default(),
     }
 }

@@ -25,6 +25,7 @@ pub fn router() -> Router<Shared> {
         .route("/packs/{name}", get(pack_detail))
         .route("/packs/{name}/config", get(get_config).put(put_config))
         .route("/packs/{name}/versions/{version}/diff", get(version_diff))
+        .route("/packs/{name}/versions/{version}/notes", put(put_notes))
         .route("/packs/{name}/publish", post(publish))
         .route("/packs/{name}/rollback", post(rollback))
         .route("/packs/{name}/files", get(files::list))
@@ -91,6 +92,10 @@ struct VersionSummary {
     changed: usize,
     removed: usize,
     current: bool,
+    /// 변경 로그 메모
+    notes: Option<String>,
+    /// 변경 로그에 항목이 있어 메모를 고칠 수 있는지
+    in_changelog: bool,
 }
 
 #[derive(Serialize)]
@@ -255,11 +260,13 @@ async fn pack_detail(State(st): State<Shared>, Path(name): Path<String>) -> ApiR
         }
         let versions = versions_of(&st, &name);
         let current = current_of(&st, &name);
+        let changelog = mcl_pack::publish::changelog(&st.cfg.public_dir, &name)?;
         let list = versions
             .iter()
             .enumerate()
             .map(|(i, (v, m))| {
                 let d = diff(versions.get(i + 1).map(|x| &x.1), m);
+                let entry = changelog.entries.iter().find(|e| e.version == *v);
                 VersionSummary {
                     version: v.clone(),
                     published_at: m.published_at.clone(),
@@ -269,6 +276,8 @@ async fn pack_detail(State(st): State<Shared>, Path(name): Path<String>) -> ApiR
                     changed: d.changed.len(),
                     removed: d.removed.len(),
                     current: current.as_ref().is_some_and(|c| c.version == *v),
+                    notes: entry.and_then(|e| e.notes.clone()),
+                    in_changelog: entry.is_some(),
                 }
             })
             .collect();
@@ -439,6 +448,7 @@ struct JobRef {
 struct PublishReq {
     force: bool,
     version: Option<String>,
+    notes: Option<String>,
 }
 
 async fn publish(
@@ -466,6 +476,7 @@ async fn publish(
             version: req.version,
             force: req.force,
             curseforge_key: st.cfg.curseforge_key.clone(),
+            notes: req.notes,
             log: Logger::new(move |m| log.log(m)),
         };
         job.log(&format!("{name} 배포 시작"));
@@ -507,6 +518,25 @@ async fn publish(
         job.finish(result);
     });
     Ok(Json(JobRef { id }))
+}
+
+#[derive(Deserialize)]
+struct NotesReq {
+    notes: Option<String>,
+}
+
+async fn put_notes(
+    State(st): State<Shared>,
+    Path((name, version)): Path<(String, String)>,
+    Json(req): Json<NotesReq>,
+) -> ApiResult<serde_json::Value> {
+    check_name(&name)?;
+    blocking(move || {
+        mcl_pack::publish::set_notes(&st.cfg.public_dir, &name, &version, req.notes)?;
+        Ok(json!({ "ok": true }))
+    })
+    .await
+    .map(Json)
 }
 
 #[derive(Deserialize)]
