@@ -152,6 +152,8 @@ mod tests {
             version: "v".into(),
             published_at: String::new(),
             minecraft: "1.21.1".into(),
+            title: None,
+            server: None,
             loader: Loader {
                 kind: LoaderKind::Neoforge,
                 version: "x".into(),

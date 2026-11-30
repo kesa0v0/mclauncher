@@ -112,6 +112,8 @@ pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
         published_at: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         minecraft,
         loader,
+        title: cfg.title,
+        server: cfg.server,
         files,
     };
     manifest.validate()?;

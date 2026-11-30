@@ -1,0 +1,85 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # 함께 배포할 Prism Launcher 버전. 올릴 때는 릴리스 페이지에서 포터블 zip 이름을 확인할 것.
+  PRISM_VERSION: "9.4"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            app/src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: mcl-pack / mcl-sync 빌드
+        run: cargo build --release -p mcl-pack -p mcl-sync
+
+      - name: 앱 빌드
+        working-directory: app
+        run: |
+          npm ci
+          npx tauri build --no-bundle
+
+      - name: 포터블 패키지 구성
+        shell: pwsh
+        env:
+          MCL_SERVER_URL: ${{ vars.MCL_SERVER_URL }}
+        run: |
+          $out = "dist/MCLauncher"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item app/src-tauri/target/release/mclauncher.exe $out/
+
+          $zip = "PrismLauncher-Windows-MSVC-Portable-$env:PRISM_VERSION.zip"
+          Invoke-WebRequest "https://github.com/PrismLauncher/PrismLauncher/releases/download/$env:PRISM_VERSION/$zip" -OutFile prism.zip
+          Expand-Archive prism.zip -DestinationPath prism-tmp
+          # zip 안에 폴더가 하나 더 있으면 펼친다
+          $items = Get-ChildItem prism-tmp
+          $src = if ($items.Count -eq 1 -and $items[0].PSIsContainer) { $items[0].FullName } else { "prism-tmp" }
+          Move-Item $src "$out/prism"
+          if (-not (Test-Path "$out/prism/prismlauncher.exe")) { throw "prismlauncher.exe 를 찾을 수 없음" }
+          # 포터블 모드 표시 (데이터를 실행 파일 옆에 저장)
+          New-Item -ItemType File -Force "$out/prism/portable.txt" | Out-Null
+
+          # 저장소 변수 MCL_SERVER_URL 이 있으면 서버 주소를 미리 넣어 배포
+          if ($env:MCL_SERVER_URL) {
+            @{ server = $env:MCL_SERVER_URL } | ConvertTo-Json | Set-Content -Encoding utf8 "$out/mclauncher.json"
+          }
+
+          New-Item -ItemType Directory -Force dist/tools | Out-Null
+          Copy-Item target/release/mcl-pack.exe, target/release/mcl-sync.exe dist/tools/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MCLauncher-windows
+          path: dist/MCLauncher
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tools-windows
+          path: dist/tools

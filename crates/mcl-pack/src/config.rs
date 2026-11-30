@@ -14,6 +14,10 @@ pub struct PackConfig {
     /// 생략하면 모드팩 레이어에서 가져온다.
     pub minecraft: Option<String>,
     pub loader: Option<Loader>,
+    /// 런처에 표시할 이름
+    pub title: Option<String>,
+    /// 실행 후 바로 접속할 서버 주소
+    pub server: Option<String>,
     #[serde(default, rename = "layer")]
     pub layers: Vec<LayerConfig>,
     /// 최종 결과에서 뺄 파일 (glob)

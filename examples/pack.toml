@@ -6,6 +6,8 @@
 # 아래쪽에 적으면 바로 위 테이블에 속한 것으로 해석된다.
 
 name = "main"
+title = "메인 서버"                  # 런처에 표시할 이름 (선택)
+server = "mc.example.com"           # 플레이 시 바로 접속할 주소 (선택)
 
 # mrpack 레이어를 쓰면 생략 가능 (적으면 mrpack 값을 덮어씀)
 minecraft = "1.21.1"

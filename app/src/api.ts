@@ -1,0 +1,102 @@
+// 백엔드(Tauri 명령) 호출. Tauri 밖(일반 브라우저)에서 열면 가짜 백엔드를 써서 UI만 미리 볼 수 있다.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { mockBackend } from "./mock";
+
+export interface ConfigView {
+  server: string | null;
+  prismDir: string;
+  prismFound: boolean;
+}
+
+export interface Pack {
+  name: string;
+  title: string;
+  version: string;
+  minecraft: string;
+  loader: string;
+  installedVersion: string | null;
+}
+
+export interface Account {
+  name: string;
+  active: boolean;
+}
+
+export interface Progress {
+  done: number;
+  total: number;
+  bytesDone: number;
+  bytesTotal: number;
+  path: string;
+}
+
+export interface Conflict {
+  path: string;
+  diff: string | null;
+}
+
+export interface SyncPlan {
+  upToDate: boolean;
+  version: string;
+  server: string | null;
+  download: number;
+  downloadBytes: number;
+  delete: number;
+  conflicts: Conflict[];
+}
+
+export interface ApplyResult {
+  written: number;
+  deleted: number;
+  backupDir: string | null;
+  released: string[];
+}
+
+export type Choice = "remote" | "local";
+
+export interface Backend {
+  getConfig(): Promise<ConfigView>;
+  setServer(server: string): Promise<void>;
+  listPacks(): Promise<Pack[]>;
+  accounts(): Promise<Account[]>;
+  openPrism(): Promise<void>;
+  openGameFolder(pack: string): Promise<void>;
+  startSync(pack: string, onProgress: (p: Progress) => void): Promise<SyncPlan>;
+  finishSync(pack: string, resolutions: Record<string, Choice>): Promise<ApplyResult>;
+  launch(pack: string, server: string | null): Promise<void>;
+}
+
+const tauriBackend: Backend = {
+  getConfig: () => invoke("get_config"),
+  setServer: (server) => invoke("set_server", { server }),
+  listPacks: () => invoke("list_packs"),
+  accounts: () => invoke("accounts"),
+  openPrism: () => invoke("open_prism"),
+  openGameFolder: (pack) => invoke("open_game_folder", { pack }),
+  async startSync(pack, onProgress) {
+    const unlisten = await listen<Progress>("sync-progress", (e) => onProgress(e.payload));
+    try {
+      return await invoke<SyncPlan>("start_sync", { pack });
+    } finally {
+      unlisten();
+    }
+  },
+  finishSync: (pack, resolutions) => invoke("finish_sync", { pack, resolutions }),
+  launch: (pack, server) => invoke("launch", { pack, server }),
+};
+
+const inTauri = "__TAURI_INTERNALS__" in window;
+export const api: Backend = inTauri ? tauriBackend : mockBackend;
+export const isMock = !inTauri;
+
+export function errorText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}

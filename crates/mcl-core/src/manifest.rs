@@ -67,6 +67,12 @@ pub struct Manifest {
     pub published_at: String,
     pub minecraft: String,
     pub loader: Loader,
+    /// 런처에 표시할 이름
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 실행 후 바로 접속할 서버 주소 (예: `mc.example.com:25565`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
     pub files: Vec<FileEntry>,
 }
 
@@ -108,6 +114,8 @@ impl Manifest {
     pub fn same_content(&self, other: &Manifest) -> bool {
         self.minecraft == other.minecraft
             && self.loader == other.loader
+            && self.title == other.title
+            && self.server == other.server
             && self.files == other.files
     }
 }
@@ -123,6 +131,8 @@ pub struct PackIndexEntry {
     pub version: String,
     pub minecraft: String,
     pub loader: Loader,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 impl PackIndex {
@@ -132,6 +142,7 @@ impl PackIndex {
             version: m.version.clone(),
             minecraft: m.minecraft.clone(),
             loader: m.loader.clone(),
+            title: m.title.clone(),
         };
         match self.packs.iter_mut().find(|p| p.name == m.pack) {
             Some(p) => *p = entry,
@@ -162,6 +173,8 @@ mod tests {
             version: "v1".into(),
             published_at: "2026-01-01T00:00:00Z".into(),
             minecraft: "1.21.1".into(),
+            title: None,
+            server: None,
             loader: Loader {
                 kind: LoaderKind::Neoforge,
                 version: "21.1.77".into(),

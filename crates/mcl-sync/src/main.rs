@@ -85,7 +85,9 @@ fn main() -> Result<()> {
             if !prism.accounts()?.iter().any(|a| a.active) {
                 println!("Prism에 로그인된 계정이 없습니다. `mcl-sync open` 으로 로그인하세요.");
             }
-            run_sync(&prism, &server()?, &pack, on_conflict)?;
+            let remote = server()?;
+            run_sync(&prism, &remote, &pack, on_conflict)?;
+            let join = join.or(remote.manifest(&pack)?.server);
             prism.launch(&pack, join.as_deref())?;
             println!("실행했습니다.");
         }
@@ -112,7 +114,8 @@ fn run_sync(prism: &Prism, remote: &Remote, pack: &str, on_conflict: OnConflict)
         manifest.loader.version
     );
     let inst = prism.instance(pack);
-    prism.write_instance(&inst, &manifest, pack)?;
+    let title = manifest.title.clone().unwrap_or_else(|| pack.to_string());
+    prism.write_instance(&inst, &manifest, &title)?;
 
     let prepared = sync::prepare(&inst, manifest)?;
     if prepared.is_up_to_date() {

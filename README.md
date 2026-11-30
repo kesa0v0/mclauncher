@@ -13,8 +13,7 @@ crates/
 ├─ mcl-core   manifest 스펙, 경로 검증, 해시, 3-way 동기화 계획 (서버·클라이언트 공용)
 ├─ mcl-pack   관리자 CLI: pack.toml → 정적 배포 디렉토리
 └─ mcl-sync   클라이언트 동기화 엔진 + Prism 인스턴스 관리 (+ 테스트용 CLI)
-(예정)
-└─ app/       Tauri 2 + React UI (Windows)
+app/          데스크톱 앱 (Tauri 2 + React)
 ```
 
 ### 배포 디렉토리
@@ -81,7 +80,34 @@ mcl-pack --out /srv/mcl-public rollback main 20261130-120000
 
 유저가 `mods/`에 직접 넣은 파일은 런처가 설치한 적이 없으므로 건드리지 않습니다.
 
-## 클라이언트: 동기화와 실행
+## 유저용 앱
+
+### 배포 형태 (포터블 zip)
+
+```
+MCLauncher/
+├─ mclauncher.exe
+├─ mclauncher.json     { "server": "https://mc.example.com/mcl" }
+└─ prism/              포터블 Prism Launcher (portable.txt 포함)
+```
+
+GitHub Actions(`.github/workflows/build.yml`)가 Windows에서 앱을 빌드하고 Prism 포터블 버전을 받아 이 형태로 묶어
+`MCLauncher-windows` 아티팩트로 올립니다. 저장소 변수 `MCL_SERVER_URL`을 설정해 두면 `mclauncher.json`에 서버 주소가 미리 들어갑니다.
+설정하지 않으면 유저가 처음 실행할 때 주소를 입력합니다.
+
+### 앱 개발
+
+```bash
+cd app
+npm install
+npm run dev          # 브라우저에서 http://localhost:1420 → 가짜 백엔드로 UI 미리보기
+npx tauri dev        # 실제 앱 (Linux는 webkit2gtk-4.1 개발 패키지 필요)
+```
+
+브라우저 미리보기에서는 `?scenario=fresh|conflict|noserver`로 상황을 바꿔 볼 수 있습니다.
+실제 앱은 개발 중에 `MCL_HOME`(설정 파일 폴더), `MCL_SERVER`, `MCL_PRISM_DIR` 환경변수로 경로를 바꿀 수 있습니다.
+
+## 클라이언트 CLI: 동기화와 실행
 
 UI가 나오기 전까지는 `mcl-sync` CLI로 같은 기능을 쓸 수 있습니다.
 
@@ -134,5 +160,7 @@ cargo clippy --all-targets
 - [x] `mcl-pack`: Modrinth 프로젝트, CurseForge 모드팩(API, zip) 레이어
 - [x] `mcl-sync`: 다운로드, 백업, 상태 저장, Prism 인스턴스 생성 및 실행
 - [ ] Prism 실제 동작 확인 (instance.cfg 형식, `--launch`/`--server`, accounts.json)
-- [ ] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
-- [ ] Prism 번들 배포 (Windows)
+- [x] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
+- [x] Windows 포터블 패키지 빌드 (GitHub Actions)
+- [ ] Prism 첫 실행 설정 미리 채우기 (언어, 자동 업데이트 끄기 등)
+- [ ] 런처 자체 업데이트
