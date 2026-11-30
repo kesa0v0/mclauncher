@@ -41,7 +41,13 @@ mcl-pack --out /srv/mcl-public publish pack.toml
 # 버전 목록과 롤백
 mcl-pack --out /srv/mcl-public versions main
 mcl-pack --out /srv/mcl-public rollback main 20261130-120000
+
+# 쓰지 않는 파일 정리 (최근 5개 버전만 남기기, 현재 버전은 항상 유지)
+mcl-pack --out /srv/mcl-public gc --keep-versions 5 --dry-run   # 미리보기
+mcl-pack --out /srv/mcl-public gc --keep-versions 5
 ```
+
+publish / rollback / gc 는 동시에 실행되지 않도록 `.mcl-pack/lock` 으로 잠급니다.
 
 `--out` 대신 `MCL_PUBLIC_DIR` 환경변수를 써도 됩니다. 설정 방법은 [`examples/pack.toml`](examples/pack.toml)을 참고하세요.
 
@@ -191,6 +197,7 @@ cargo clippy --all-targets
 - [ ] 실제 Windows + Prism에서 실행 확인
 - [x] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
 - [x] Windows 포터블 패키지 빌드 (GitHub Actions)
+- [x] `mcl-pack gc`: 오래된 버전과 쓰지 않는 오브젝트 정리
 - [x] Prism 첫 실행 설정 미리 채우기 (언어, Java 자동, 테마, 자동 업데이트 끄기)
 - [x] 게임 실행 중 동기화 막기
 - [x] 팩별 메모리 / JVM 인자

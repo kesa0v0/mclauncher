@@ -19,6 +19,21 @@ use sha2::{Digest as _, Sha256, Sha512};
 use crate::http::Fetcher;
 use crate::layers::{RemoteFile, Source};
 
+fn cache_path(root: &Path) -> PathBuf {
+    root.join(".mcl-pack").join("remote-cache.json")
+}
+
+/// gc 후: 지운 오브젝트를 가리키는 캐시 항목을 뺀다.
+pub(crate) fn prune_cache(root: &Path, keep: &std::collections::HashSet<String>) -> Result<()> {
+    let path = cache_path(root);
+    let Ok(b) = fs::read(&path) else {
+        return Ok(());
+    };
+    let mut cache: HashMap<String, Cached> = serde_json::from_slice(&b).unwrap_or_default();
+    cache.retain(|_, c| keep.contains(&c.sha256));
+    crate::publish::write_json(&path, &cache)
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 struct Cached {
     sha256: String,
@@ -35,7 +50,7 @@ pub struct Store<'a> {
 
 impl<'a> Store<'a> {
     pub fn open(root: &Path, fetcher: &'a dyn Fetcher) -> Result<Self> {
-        let cache_path = root.join(".mcl-pack").join("remote-cache.json");
+        let cache_path = cache_path(root);
         let cache = match fs::read(&cache_path) {
             Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
             Err(_) => HashMap::new(),

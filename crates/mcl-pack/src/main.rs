@@ -41,6 +41,15 @@ enum Cmd {
     Versions { pack: String },
     /// 지정한 버전을 현재 버전(latest)으로 되돌림
     Rollback { pack: String, version: String },
+    /// 쓰지 않는 파일과 오래된 버전 정리
+    Gc {
+        /// 팩마다 최근 N개 버전만 남김 (현재 버전은 항상 남김). 생략하면 버전은 지우지 않음
+        #[arg(long)]
+        keep_versions: Option<usize>,
+        /// 실제로 지우지 않고 무엇이 지워질지만 출력
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 fn main() -> Result<()> {
@@ -89,6 +98,28 @@ fn main() -> Result<()> {
             for (v, current) in publish::versions(&cli.out, &pack)? {
                 println!("{} {v}", if current { "*" } else { " " });
             }
+        }
+        Cmd::Gc {
+            keep_versions,
+            dry_run,
+        } => {
+            let r = mcl_pack::gc::gc(
+                &cli.out,
+                &mcl_pack::gc::GcOptions {
+                    keep_versions,
+                    dry_run,
+                },
+            )?;
+            let verb = if dry_run { "지울 예정" } else { "삭제" };
+            for v in &r.removed_versions {
+                println!("  버전 {verb}: {v}");
+            }
+            println!(
+                "오브젝트 {}개 {verb} ({:.1} MB), {}개 유지",
+                r.removed_objects,
+                r.freed_bytes as f64 / 1e6,
+                r.kept_objects
+            );
         }
         Cmd::Rollback { pack, version } => {
             let m = publish::rollback(&cli.out, &pack, &version)?;

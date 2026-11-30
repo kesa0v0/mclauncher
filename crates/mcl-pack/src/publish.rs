@@ -12,6 +12,7 @@ use crate::config::{PackConfig, RulePolicy};
 use crate::globs::PolicyRules;
 use crate::http::Fetcher;
 use crate::layers::{self, Source};
+use crate::lock::Lock;
 use crate::store::Store;
 
 pub struct PublishArgs {
@@ -38,6 +39,7 @@ pub struct Diff {
 
 pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
     let (cfg, base) = PackConfig::load(&args.config)?;
+    let _lock = Lock::acquire(&args.out)?;
     let mut store = Store::open(&args.out, fetcher)?;
     let collected = layers::collect(&cfg, &base, &mut store, args.curseforge_key.as_deref())?;
     let rules = PolicyRules::new(&cfg.policy)?;
@@ -192,6 +194,7 @@ pub fn versions(out: &Path, pack: &str) -> Result<Vec<(String, bool)>> {
 }
 
 pub fn rollback(out: &Path, pack: &str, version: &str) -> Result<Manifest> {
+    let _lock = Lock::acquire(out)?;
     if !mcl_core::is_valid_ident(pack) || !mcl_core::is_valid_ident(version) {
         bail!("잘못된 팩 이름 또는 버전");
     }

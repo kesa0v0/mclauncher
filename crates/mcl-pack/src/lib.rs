@@ -2,9 +2,11 @@
 
 pub mod config;
 pub mod curseforge;
+pub mod gc;
 pub mod globs;
 pub mod http;
 pub mod layers;
+pub mod lock;
 pub mod modrinth;
 pub mod mrpack;
 pub mod publish;
