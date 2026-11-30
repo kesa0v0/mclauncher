@@ -98,27 +98,40 @@ mod tests {
         ));
     }
 
-    #[cfg(unix)]
+    /// detects_real_process 가 띄우는 보조 프로세스: 잠시 살아 있기만 한다.
+    #[test]
+    #[ignore]
+    fn sleep_helper() {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
+
     #[test]
     fn detects_real_process() {
         let dir = tempfile::tempdir().unwrap();
         let inst = Instance::new(dir.path().join("instances/main"));
         assert!(!is_running(&inst));
-        let fake_java = dir.path().join("java");
-        std::fs::copy("/bin/sleep", &fake_java).unwrap();
+        // 시스템 바이너리(sleep 등)는 환경마다 동작이 달라서, 이 테스트 바이너리 자신을
+        // java 라는 이름으로 복사해 sleep_helper 만 실행시킨다.
+        let fake_java = dir
+            .path()
+            .join(if cfg!(windows) { "java.exe" } else { "java" });
+        std::fs::copy(std::env::current_exe().unwrap(), &fake_java).unwrap();
         // Prism처럼 게임 폴더를 작업 디렉터리로 실행
         std::fs::create_dir_all(inst.game_dir()).unwrap();
-        // 일부 환경의 sleep 은 argv[0] 으로 동작을 고르는 통합 바이너리(coreutils)라서
-        // 파일 이름은 java 로 두고 argv[0] 만 sleep 으로 넘긴다.
-        use std::os::unix::process::CommandExt;
         let mut child = std::process::Command::new(&fake_java)
-            .arg0("sleep")
-            .arg("30")
+            .args(["--ignored", "--exact", "game::tests::sleep_helper"])
             .current_dir(inst.game_dir())
+            .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        let running = is_running(&inst);
+        let mut running = false;
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if is_running(&inst) {
+                running = true;
+                break;
+            }
+        }
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(running);
