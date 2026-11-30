@@ -67,6 +67,7 @@ fn main() -> Result<()> {
                 version,
                 force,
                 curseforge_key,
+                log: Default::default(),
             };
             match publish::publish(&args, &HttpFetcher::new())? {
                 Outcome::Unchanged { current } => {

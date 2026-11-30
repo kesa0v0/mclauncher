@@ -13,14 +13,17 @@ use crate::globs::PolicyRules;
 use crate::http::Fetcher;
 use crate::layers::{self, Source};
 use crate::lock::Lock;
+use crate::log::Logger;
 use crate::store::Store;
 
+#[derive(Debug, Default)]
 pub struct PublishArgs {
     pub config: PathBuf,
     pub out: PathBuf,
     pub version: Option<String>,
     pub force: bool,
     pub curseforge_key: Option<String>,
+    pub log: Logger,
 }
 
 #[derive(Debug)]
@@ -40,7 +43,7 @@ pub struct Diff {
 pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
     let (cfg, base) = PackConfig::load(&args.config)?;
     let _lock = Lock::acquire(&args.out)?;
-    let mut store = Store::open(&args.out, fetcher)?;
+    let mut store = Store::open(&args.out, fetcher, args.log.clone())?;
     let collected = layers::collect(&cfg, &base, &mut store, args.curseforge_key.as_deref())?;
     let rules = PolicyRules::new(&cfg.policy)?;
 

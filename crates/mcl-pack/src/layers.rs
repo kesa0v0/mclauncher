@@ -63,6 +63,7 @@ pub fn collect(
 ) -> Result<Collected> {
     let mut out = Collected::default();
     let fetcher = store.fetcher;
+    let log = store.log.clone();
     for (i, layer) in cfg.layers.iter().enumerate() {
         let include = globs::set(&layer.include)?;
         let exclude = globs::set(&layer.exclude)?;
@@ -90,17 +91,19 @@ pub fn collect(
             LayerSource::Mrpack(file) => mrpack::read(&file),
             LayerSource::Modrinth { project, version } => (|| {
                 let (v, rf) = modrinth::resolve(fetcher, &project, version.as_deref())?;
-                eprintln!("Modrinth 모드팩: {project} {v}");
+                log.log(format!("Modrinth 모드팩: {project} {v}"));
                 mrpack::read(&store.fetch_archive(&rf)?)
             })(),
             LayerSource::CurseForge { project, file } => (|| {
                 let api = cf_api()?;
                 let (v, rf) = api.resolve_pack(&project, file.as_ref())?;
-                eprintln!("CurseForge 모드팩: {v}");
+                log.log(format!("CurseForge 모드팩: {v}"));
                 let path = store.fetch_archive(&rf)?;
-                curseforge::read_zip(&path, &cf_api()?)
+                curseforge::read_zip(&path, &cf_api()?, &log)
             })(),
-            LayerSource::CurseForgeZip(file) => (|| curseforge::read_zip(&file, &cf_api()?))(),
+            LayerSource::CurseForgeZip(file) => {
+                (|| curseforge::read_zip(&file, &cf_api()?, &log))()
+            }
         }
         .with_context(ctx)?;
 

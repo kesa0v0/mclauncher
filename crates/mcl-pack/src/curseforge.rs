@@ -18,6 +18,7 @@ use serde::Deserialize;
 use crate::config::IdOrName;
 use crate::http::{get_json, post_json, Fetcher};
 use crate::layers::{PackContents, RemoteFile, Source};
+use crate::log::Logger;
 
 pub const API: &str = "https://api.curseforge.com/v1";
 const GAME_MINECRAFT: u32 = 432;
@@ -242,7 +243,7 @@ fn parse_loader(id: &str) -> Option<Loader> {
 }
 
 /// CurseForge 모드팩 zip을 읽는다. 모드 다운로드 정보를 얻으려면 API가 필요하다.
-pub fn read_zip(path: &Path, api: &Api) -> Result<PackContents> {
+pub fn read_zip(path: &Path, api: &Api, log: &Logger) -> Result<PackContents> {
     let mut zip = zip::ZipArchive::new(
         File::open(path).with_context(|| format!("{} 를 열 수 없음", path.display()))?,
     )?;
@@ -284,10 +285,7 @@ pub fn read_zip(path: &Path, api: &Api) -> Result<PackContents> {
         })?;
         let md = mods.get(&w.project_id);
         let Some(folder) = class_folder(md.and_then(|m| m.class_id)) else {
-            eprintln!(
-                "  경고: {} 는 설치 위치를 알 수 없는 종류라 건너뜀 (필요하면 dir 레이어로 직접 추가)",
-                f.file_name
-            );
+            log.log(format!("  경고: {} 는 설치 위치를 알 수 없는 종류라 건너뜀 (필요하면 dir 레이어로 직접 추가)", f.file_name));
             continue;
         };
         let rel = RelPath::new(format!("{folder}/{}", f.file_name))

@@ -1,0 +1,6 @@
+target/
+app/
+**/node_modules/
+**/dist/
+public/
+.git/

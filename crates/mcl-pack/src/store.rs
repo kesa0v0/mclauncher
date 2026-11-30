@@ -18,6 +18,7 @@ use sha2::{Digest as _, Sha256, Sha512};
 
 use crate::http::Fetcher;
 use crate::layers::{RemoteFile, Source};
+use crate::log::Logger;
 
 fn cache_path(root: &Path) -> PathBuf {
     root.join(".mcl-pack").join("remote-cache.json")
@@ -45,11 +46,12 @@ pub struct Store<'a> {
     cache_path: PathBuf,
     cache: HashMap<String, Cached>,
     pub fetcher: &'a dyn Fetcher,
+    pub log: Logger,
     pub downloaded: usize,
 }
 
 impl<'a> Store<'a> {
-    pub fn open(root: &Path, fetcher: &'a dyn Fetcher) -> Result<Self> {
+    pub fn open(root: &Path, fetcher: &'a dyn Fetcher, log: Logger) -> Result<Self> {
         let cache_path = cache_path(root);
         let cache = match fs::read(&cache_path) {
             Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
@@ -61,6 +63,7 @@ impl<'a> Store<'a> {
             cache_path,
             cache,
             fetcher,
+            log,
             downloaded: 0,
         })
     }
@@ -104,7 +107,7 @@ impl<'a> Store<'a> {
         }
         let mut errors = Vec::new();
         for url in &rf.urls {
-            eprintln!("  다운로드: {url}");
+            self.log.log(format!("  다운로드: {url}"));
             let result = self
                 .fetcher
                 .get(url, &[])

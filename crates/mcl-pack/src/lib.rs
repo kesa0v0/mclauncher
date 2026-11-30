@@ -7,6 +7,7 @@ pub mod globs;
 pub mod http;
 pub mod layers;
 pub mod lock;
+pub mod log;
 pub mod modrinth;
 pub mod mrpack;
 pub mod publish;

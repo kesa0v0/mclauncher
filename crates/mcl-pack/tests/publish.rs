@@ -53,6 +53,7 @@ dir = "extras"
         version: Some("v1".into()),
         force: false,
         curseforge_key: None,
+        log: Default::default(),
     };
     let Outcome::Published { manifest: m, .. } = publish(&args, &http).unwrap() else {
         panic!("expected publish")

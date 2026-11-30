@@ -20,6 +20,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 웹 화면 타입 검사와 빌드
+        run: |
+          (cd crates/mcl-server/ui && npm ci && npm run build)
+          (cd app && npm ci && npm run build)
+
+  server-image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 서버 Docker 이미지 빌드
+        run: docker build -f deploy/Dockerfile -t mclauncher-server .
 
   windows:
     needs: test

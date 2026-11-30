@@ -11,14 +11,15 @@
 ```
 crates/
 ├─ mcl-core   manifest 스펙, 경로 검증, 해시, 3-way 동기화 계획 (서버·클라이언트 공용)
-├─ mcl-pack   관리자 CLI: pack.toml → 정적 배포 디렉토리
+├─ mcl-pack   pack.toml → 정적 배포 디렉토리 (라이브러리 + 관리자 CLI)
+├─ mcl-server 배포 서버: 파일 서빙 + 관리자 웹 화면 (ui/)
 └─ mcl-sync   클라이언트 동기화 엔진 + Prism 인스턴스 관리 (+ 테스트용 CLI)
 app/          데스크톱 앱 (Tauri 2 + React)
 ```
 
 ### 배포 디렉토리
 
-API 서버 없이 웹 서버(nginx, Caddy 등)가 이 폴더를 정적으로 서빙하면 됩니다.
+`mcl-server`가 이 폴더를 서빙합니다. 정적 파일뿐이라 다른 웹 서버(nginx 등)로 서빙해도 됩니다.
 
 ```
 public/
@@ -30,7 +31,57 @@ public/
 
 `.mcl-pack/` 폴더(외부 파일 해시 캐시)는 서빙하지 않아도 됩니다.
 
-## 관리자: 배포하기
+## 서버: 배포 서버와 관리자 화면
+
+`mcl-server`(Docker 이미지 하나)가 배포 파일 서빙과 관리자 웹 화면을 함께 맡습니다. nginx나 Caddy는 필요 없습니다.
+
+```
+https://mcl.example.com/          배포 파일 (런처가 받아 감, 인증 없음)
+https://mcl.example.com/admin/    관리자 화면 (Traefik + Authentik forward auth)
+```
+
+관리자 화면에서 할 수 있는 일:
+- 팩 만들기, `pack.toml` 편집 (저장 전 검증, 없는 경로 경고)
+- 배포(진행 로그 실시간 표시), 강제 배포, 버전 기록과 변경 내역, 되돌리기
+- 팩 작업 폴더 파일 관리: `extras/`에 클라이언트 전용 파일 업로드 (끌어다 놓기 가능)
+- 저장 공간 정리 (미리보기 → 실행)
+
+### 설치
+
+[`deploy/docker-compose.yml`](deploy/docker-compose.yml)을 환경에 맞게 고쳐서 띄웁니다.
+
+```bash
+cd deploy
+docker compose up -d --build
+```
+
+- 마크 서버(itzg/minecraft-server)의 `/data` 볼륨을 `/mc/<팩>`에 읽기 전용으로 마운트하고,
+  pack.toml에서 `dir = "/mc/<팩>"`으로 가져옵니다. 새 팩을 만들면 이 형태의 템플릿이 생깁니다.
+- 기반 모드팩을 쓴다면 itzg 이미지의 `MODRINTH_PROJECT`/`CF_SLUG` 기능으로 서버에도 같은 팩을 설치하고,
+  pack.toml에는 같은 모드팩 레이어 + 서버 폴더 레이어를 두면 됩니다.
+
+| 환경변수 | 기본값 | 설명 |
+|---|---|---|
+| `MCL_ADMIN_USER_HEADER` | (필수) | 프록시가 붙이는 사용자 헤더. Authentik은 `X-authentik-username` |
+| `MCL_ADMIN_NO_AUTH` | | `1`이면 인증 없이 관리자 화면 허용 (로컬 개발용) |
+| `MCL_CURSEFORGE_KEY` | | CurseForge API 키 |
+| `MCL_PUBLIC_DIR` | `/srv/public` | 배포 디렉토리 |
+| `MCL_PACKS_DIR` | `/srv/packs` | 팩 작업 폴더 (`<팩>/pack.toml`, `<팩>/extras/`) |
+| `MCL_LISTEN` | `0.0.0.0:8080` | 수신 주소 |
+
+**보안**: 관리자 인증은 프록시가 붙이는 사용자 헤더를 믿습니다. 컨테이너 포트를 외부에 열지 말고
+Traefik을 통해서만 접근하게 하세요. 데이터를 바꾸는 요청에는 CSRF 방지용 `X-MCL-Request` 헤더가 필요합니다.
+
+### 관리자 화면 개발
+
+```bash
+MCL_ADMIN_NO_AUTH=1 MCL_PUBLIC_DIR=./public MCL_PACKS_DIR=./packs cargo run -p mcl-server &
+cd crates/mcl-server/ui && npm install && npm run dev     # /api 는 로컬 서버로 프록시
+```
+
+## 관리자 CLI: mcl-pack
+
+관리자 화면과 같은 기능을 CLI로도 쓸 수 있습니다 (Docker 이미지에도 들어 있음).
 
 ```bash
 cargo build --release -p mcl-pack
@@ -197,6 +248,7 @@ cargo clippy --all-targets
 - [ ] 실제 Windows + Prism에서 실행 확인
 - [x] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
 - [x] Windows 포터블 패키지 빌드 (GitHub Actions)
+- [x] 배포 서버 `mcl-server`와 관리자 웹 화면 (Docker, Traefik + Authentik)
 - [x] `mcl-pack gc`: 오래된 버전과 쓰지 않는 오브젝트 정리
 - [x] Prism 첫 실행 설정 미리 채우기 (언어, Java 자동, 테마, 자동 업데이트 끄기)
 - [x] 게임 실행 중 동기화 막기

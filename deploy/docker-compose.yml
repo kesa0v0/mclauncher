@@ -1,0 +1,70 @@
+# MCLauncher 배포 서버 예시 (Traefik + Authentik)
+#
+#   https://mcl.example.com/           클라이언트(런처)가 받아 가는 배포 파일. 인증 없음
+#   https://mcl.example.com/admin/     관리자 화면. Authentik 로그인 필요
+#
+# 준비:
+#   - Traefik 이 연결된 외부 네트워크 이름(proxy), 엔트리포인트/인증서 리졸버 이름을 환경에 맞게 바꾼다.
+#   - Authentik forward auth 미들웨어(아래 authentik@docker)는 보통 Authentik 쪽 compose 에서 정의한다.
+#     정의 예시와 outpost 경로 설정은 이 파일 맨 아래 주석 참고.
+#   - 포트는 열지 않는다(ports 없음). 관리자 인증은 프록시가 붙이는 헤더를 믿기 때문에,
+#     컨테이너에 프록시를 거치지 않고 접근할 수 있으면 안 된다.
+
+services:
+  mcl:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: mclauncher-server
+    restart: unless-stopped
+    user: "1000:1000"   # itzg/minecraft-server 기본 UID/GID 와 맞춤
+    environment:
+      MCL_ADMIN_USER_HEADER: X-authentik-username
+      MCL_CURSEFORGE_KEY: ${MCL_CURSEFORGE_KEY:-}
+    volumes:
+      - ./data/public:/srv/public    # 배포 파일 (mcl-pack --out)
+      - ./data/packs:/srv/packs      # 팩 작업 폴더 (pack.toml, extras/)
+      # 마크 서버(itzg/minecraft-server)의 /data 를 읽기 전용으로. pack.toml 에서 dir = "/mc/main"
+      - minecraft-main:/mc/main:ro
+    networks: [proxy]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.services.mcl.loadbalancer.server.port: "8080"
+
+      # 공개: 배포 파일
+      traefik.http.routers.mcl.rule: Host(`mcl.example.com`)
+      traefik.http.routers.mcl.entrypoints: websecure
+      traefik.http.routers.mcl.tls.certresolver: letsencrypt
+      traefik.http.routers.mcl.service: mcl
+
+      # 관리자: /admin 은 Authentik 을 거친다 (규칙이 더 길어 우선순위가 높다)
+      traefik.http.routers.mcl-admin.rule: Host(`mcl.example.com`) && PathPrefix(`/admin`)
+      traefik.http.routers.mcl-admin.entrypoints: websecure
+      traefik.http.routers.mcl-admin.tls.certresolver: letsencrypt
+      traefik.http.routers.mcl-admin.middlewares: authentik@docker
+      traefik.http.routers.mcl-admin.service: mcl
+
+volumes:
+  # 마크 서버 compose 에서 쓰는 볼륨 이름으로 바꾼다. (바인드 마운트라면 위 volumes 항목을 호스트 경로로)
+  minecraft-main:
+    external: true
+
+networks:
+  proxy:
+    external: true
+
+# ── Authentik 쪽 설정 예시 ─────────────────────────────────────────────
+# Authentik 에서 Proxy Provider(Forward auth, single application)를 만들고 외부 호스트를
+# https://mcl.example.com 으로 지정한 뒤 outpost 에 연결한다. Authentik 서버 컨테이너 라벨 예:
+#
+#   traefik.http.middlewares.authentik.forwardauth.address: http://authentik-server:9000/outpost.goauthentik.io/auth/traefik
+#   traefik.http.middlewares.authentik.forwardauth.trustForwardHeader: "true"
+#   traefik.http.middlewares.authentik.forwardauth.authResponseHeaders: X-authentik-username,X-authentik-groups,X-authentik-email,X-authentik-name,X-authentik-uid
+#   # 로그인 후 돌아오는 경로를 Authentik 으로 보낸다
+#   traefik.http.routers.mcl-outpost.rule: Host(`mcl.example.com`) && PathPrefix(`/outpost.goauthentik.io/`)
+#   traefik.http.routers.mcl-outpost.entrypoints: websecure
+#   traefik.http.routers.mcl-outpost.tls.certresolver: letsencrypt
+#   traefik.http.routers.mcl-outpost.service: authentik   # Authentik 서버 서비스 이름
+#
+# 자세한 내용: Authentik 문서의 "Traefik" forward auth 설정

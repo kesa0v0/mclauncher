@@ -114,8 +114,18 @@ impl PackConfig {
     pub fn load(path: &Path) -> Result<(Self, PathBuf)> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("{} 를 읽을 수 없음", path.display()))?;
-        let cfg: PackConfig =
-            toml::from_str(&text).with_context(|| format!("{} 파싱 실패", path.display()))?;
+        let base = path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let cfg = Self::parse(&text, &base).with_context(|| format!("{} 오류", path.display()))?;
+        Ok((cfg, base))
+    }
+
+    /// 문자열을 파싱하고 검증한다. (웹 편집기에서 저장 전 검사용)
+    /// `base`는 상대 경로의 기준 폴더.
+    pub fn parse(text: &str, base: &Path) -> Result<Self> {
+        let cfg: PackConfig = toml::from_str(text).context("pack.toml 파싱 실패")?;
         if !mcl_core::is_valid_ident(&cfg.name) {
             bail!(
                 "팩 이름은 영문/숫자/-/_/. 만 사용할 수 있음: {:?}",
@@ -125,15 +135,17 @@ impl PackConfig {
         if cfg.layers.is_empty() {
             bail!("[[layer]] 가 최소 하나 필요함");
         }
-        let base = path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
         for (i, l) in cfg.layers.iter().enumerate() {
-            l.source(&base)
+            l.source(base)
                 .with_context(|| format!("{}번째 [[layer]]", i + 1))?;
         }
-        Ok((cfg, base))
+        crate::globs::set(&cfg.remove)?;
+        crate::globs::PolicyRules::new(&cfg.policy)?;
+        for l in &cfg.layers {
+            crate::globs::set(&l.include)?;
+            crate::globs::set(&l.exclude)?;
+        }
+        Ok(cfg)
     }
 }
 
