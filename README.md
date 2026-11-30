@@ -11,9 +11,9 @@
 ```
 crates/
 ├─ mcl-core   manifest 스펙, 경로 검증, 해시, 3-way 동기화 계획 (서버·클라이언트 공용)
-└─ mcl-pack   관리자 CLI: pack.toml → 정적 배포 디렉토리
+├─ mcl-pack   관리자 CLI: pack.toml → 정적 배포 디렉토리
+└─ mcl-sync   클라이언트 동기화 엔진 + Prism 인스턴스 관리 (+ 테스트용 CLI)
 (예정)
-├─ mcl-sync   클라이언트 동기화 엔진 + Prism 인스턴스 관리
 └─ app/       Tauri 2 + React UI (Windows)
 ```
 
@@ -81,6 +81,45 @@ mcl-pack --out /srv/mcl-public rollback main 20261130-120000
 
 유저가 `mods/`에 직접 넣은 파일은 런처가 설치한 적이 없으므로 건드리지 않습니다.
 
+## 클라이언트: 동기화와 실행
+
+UI가 나오기 전까지는 `mcl-sync` CLI로 같은 기능을 쓸 수 있습니다.
+
+```bash
+cargo build --release -p mcl-sync
+
+# 포터블 Prism 폴더(prismlauncher.exe 가 있는 곳)와 배포 서버 지정
+set MCL_PRISM_DIR=C:\MCLauncher\prism
+set MCL_SERVER=https://mc.example.com/mcl
+
+mcl-sync packs                       # 서버의 팩 목록
+mcl-sync open                        # Prism 창 열기 (처음 한 번 MS 로그인)
+mcl-sync accounts                    # 로그인된 계정 확인
+mcl-sync sync main                   # 동기화만
+mcl-sync play main --join mc.example.com   # 동기화 후 실행, 서버 바로 접속
+```
+
+`--on-conflict remote|local`로 충돌을 일괄 처리할 수 있고, 기본값은 diff를 보여주며 묻는 방식입니다.
+
+### 인스턴스 구조
+
+```
+<Prism>/instances/<pack>/
+├─ instance.cfg, mmc-pack.json   MC/로더 버전 (manifest에 맞춰 갱신, 다른 설정은 유지)
+├─ minecraft/                    게임 폴더
+└─ .mcl/
+   ├─ state.json                 마지막으로 본 서버 상태 (3-way의 base) + 해시 캐시
+   ├─ staging/                   받아서 검증한 파일 (적용 후 삭제)
+   └─ backups/<시각>/             덮어쓰거나 지운 유저 수정 파일 (최근 5개 유지)
+```
+
+동기화는 세 단계로 진행됩니다.
+1. **prepare**: 로컬을 스캔해 계획을 세웁니다.
+2. **download**: 필요한 파일을 병렬로 받아 sha256과 크기를 검증합니다. 외부 CDN을 먼저 시도하고, 실패하면 홈서버에서 받습니다.
+3. **apply**: 백업 후 교체합니다.
+
+다운로드가 하나라도 실패하거나 충돌이 남아 있으면 게임 폴더는 전혀 바뀌지 않습니다.
+
 ## 개발
 
 ```bash
@@ -93,6 +132,7 @@ cargo clippy --all-targets
 - [x] manifest 스펙, 3-way 동기화 계획
 - [x] `mcl-pack publish`: 로컬 폴더 / `.mrpack` 레이어, 정책, 버전 관리, 롤백
 - [x] `mcl-pack`: Modrinth 프로젝트, CurseForge 모드팩(API, zip) 레이어
-- [ ] `mcl-sync`: 다운로드, 백업, 상태 저장, Prism 인스턴스 생성 및 실행
+- [x] `mcl-sync`: 다운로드, 백업, 상태 저장, Prism 인스턴스 생성 및 실행
+- [ ] Prism 실제 동작 확인 (instance.cfg 형식, `--launch`/`--server`, accounts.json)
 - [ ] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
 - [ ] Prism 번들 배포 (Windows)
