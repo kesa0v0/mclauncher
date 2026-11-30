@@ -92,7 +92,8 @@ MCLauncher/
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 Windows에서 앱을 빌드하고 Prism 포터블 버전을 받아 이 형태로 묶어
-`MCLauncher-windows` 아티팩트로 올립니다. 저장소 변수 `MCL_SERVER_URL`을 설정해 두면 `mclauncher.json`에 서버 주소가 미리 들어갑니다.
+`MCLauncher-windows` 아티팩트로 올립니다.
+자체 Gitea로 CI를 옮기는 계획은 [`docs/gitea-ci.md`](docs/gitea-ci.md)에 정리해 두었습니다. 저장소 변수 `MCL_SERVER_URL`을 설정해 두면 `mclauncher.json`에 서버 주소가 미리 들어갑니다.
 설정하지 않으면 유저가 처음 실행할 때 주소를 입력합니다.
 
 ### 앱 개발
