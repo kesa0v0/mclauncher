@@ -1,0 +1,94 @@
+use std::path::PathBuf;
+
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+use mcl_pack::publish::{self, Outcome, PublishArgs};
+use mcl_pack::store::HttpFetcher;
+
+#[derive(Parser)]
+#[command(name = "mcl-pack", version, about = "MCLauncher 모드팩 배포 도구")]
+struct Cli {
+    /// 배포 디렉토리 (웹 서버가 정적으로 서빙하는 폴더)
+    #[arg(
+        long,
+        short,
+        env = "MCL_PUBLIC_DIR",
+        global = true,
+        default_value = "public"
+    )]
+    out: PathBuf,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// pack.toml을 빌드해 새 버전으로 배포
+    Publish {
+        /// pack.toml 경로
+        config: PathBuf,
+        /// 버전 이름 (기본: 현재 UTC 시각)
+        #[arg(long)]
+        version: Option<String>,
+        /// 내용이 바뀌지 않았어도 새 버전으로 배포
+        #[arg(long)]
+        force: bool,
+    },
+    /// 배포된 버전 목록
+    Versions { pack: String },
+    /// 지정한 버전을 현재 버전(latest)으로 되돌림
+    Rollback { pack: String, version: String },
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    match cli.cmd {
+        Cmd::Publish {
+            config,
+            version,
+            force,
+        } => {
+            let args = PublishArgs {
+                config,
+                out: cli.out,
+                version,
+                force,
+            };
+            match publish::publish(&args, Box::new(HttpFetcher::new()))? {
+                Outcome::Unchanged { current } => {
+                    println!("변경 사항 없음 (현재 버전 {current}). 강제로 배포하려면 --force");
+                }
+                Outcome::Published { manifest: m, diff } => {
+                    println!(
+                        "배포 완료: {} {} (MC {}, {:?} {}) 파일 {}개",
+                        m.pack,
+                        m.version,
+                        m.minecraft,
+                        m.loader.kind,
+                        m.loader.version,
+                        m.files.len()
+                    );
+                    for (sign, list) in [
+                        ("+", &diff.added),
+                        ("~", &diff.changed),
+                        ("-", &diff.removed),
+                    ] {
+                        for p in list {
+                            println!("  {sign} {p}");
+                        }
+                    }
+                }
+            }
+        }
+        Cmd::Versions { pack } => {
+            for (v, current) in publish::versions(&cli.out, &pack)? {
+                println!("{} {v}", if current { "*" } else { " " });
+            }
+        }
+        Cmd::Rollback { pack, version } => {
+            let m = publish::rollback(&cli.out, &pack, &version)?;
+            println!("{} 의 현재 버전을 {} 로 변경", m.pack, m.version);
+        }
+    }
+    Ok(())
+}

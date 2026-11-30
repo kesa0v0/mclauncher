@@ -1,69 +1,85 @@
 # MCLauncher
 
-커스텀 마인크래프트 모드팩 런처로, 서버와 동기화하여 모드 및 설정을 최신 상태로 유지하고 바로 게임을 실행할 수 있습니다.
+홈서버에서 운영하는 마인크래프트 서버의 클라이언트 모드팩을 동기화하는 런처입니다.
 
-## ✨ 주요 기능
+- 관리자는 `pack.toml`을 작성하고 `mcl-pack publish` 한 번으로 새 버전을 배포합니다.
+- 유저는 런처에서 플레이 버튼만 누르면 됩니다. 모드와 설정이 동기화된 뒤 게임이 실행됩니다.
+- 로그인, Java, 로더 설치, 실행은 함께 번들된 [Prism Launcher](https://prismlauncher.org)가 담당합니다.
 
-- **모드팩 동기화:** 서버에 있는 모드팩 버전과 로컬 모드팩을 자동으로 동기화합니다.
-- **스마트한 설정 관리:**
-    - `mods` 폴더는 항상 서버 버전과 동일하게 유지합니다.
-    - `config` 파일의 경우, 변경 사항(`diff`)을 직접 확인하고 동기화 여부를 선택할 수 있습니다.
-- **유연한 동기화 옵션:** 각 설정 파일에 대해 다음과 같은 동기화 방식을 선택할 수 있습니다.
-    - **항상 서버와 동기화:** 로컬 파일을 덮어쓰고 항상 서버 버전을 유지합니다.
-    - **변경 사항 확인 후 선택:** `diff`를 통해 변경된 부분을 확인하고 적용할지를 선택합니다.
-    - **항상 로컬 파일 유지:** 서버의 변경 사항을 무시하고 항상 로컬 파일을 유지합니다.
-- **게임 바로 실행:** Microsoft 계정으로 로그인하여 동기화된 모드팩으로 마인크래프트를 바로 실행합니다.
-- **백업:** (예정) 동기화 전 안전을 위해 파일을 백업합니다.
+## 구조
 
-## 🛠️ 기술 스택
+```
+crates/
+├─ mcl-core   manifest 스펙, 경로 검증, 해시, 3-way 동기화 계획 (서버·클라이언트 공용)
+└─ mcl-pack   관리자 CLI: pack.toml → 정적 배포 디렉토리
+(예정)
+├─ mcl-sync   클라이언트 동기화 엔진 + Prism 인스턴스 관리
+└─ app/       Tauri 2 + React UI (Windows)
+```
 
-### 클라이언트 (Client)
-- **Framework:** React, Electron, Vite
-- **Language:** TypeScript
-- **Core Logic:** [minecraft-java-core](https://github.com/luuxis/minecraft-java-core)
+### 배포 디렉토리
 
-### 서버 (Server)
-- **Framework:** FastAPI
-- **Language:** Python
+API 서버 없이 웹 서버(nginx, Caddy 등)가 이 폴더를 정적으로 서빙하면 됩니다.
 
-## 🚀 시작하기
+```
+public/
+├─ packs/index.json                  배포 중인 팩 목록
+├─ packs/<pack>/latest.json          현재 버전 manifest
+├─ packs/<pack>/versions/<ver>.json  과거 버전 (롤백용)
+└─ objects/<sha256 앞 2자>/<sha256>   파일 본문 (내용 주소, 불변 → 영구 캐시 가능)
+```
 
-### 준비물
-- Node.js, npm
-- Python 3.x, pip
+`.mcl-pack/` 폴더(외부 파일 해시 캐시)는 서빙하지 않아도 됩니다.
 
-### 서버 실행
-1. **저장소 복제 및 서버 폴더로 이동:**
-   ```bash
-   git clone <repository-url>
-   cd mclauncher/server
-   ```
-2. **필요한 라이브러리 설치:**
-   ```bash
-   pip install -r requirement.txt
-   ```
-3. **서버 실행:**
-   ```bash
-   uvicorn main:app --reload
-   ```
+## 관리자: 배포하기
 
-### 클라이언트 실행
-1. **클라이언트 폴더로 이동:**
-   ```bash
-  cd ../client
-   ```
-2. **필요한 라이브러리 설치:**
-   ```bash
-   npm install
-   ```
-3. **클라이언트 실행:**
-   ```bash
-   npm run dev
-   ```
+```bash
+cargo build --release -p mcl-pack
 
-## 🗺️ 로드맵
+# 배포 (내용이 바뀌지 않았으면 새 버전을 만들지 않음)
+mcl-pack --out /srv/mcl-public publish pack.toml
 
-- [x] 서버와 모드팩 동기화
-- [ ] 모드/컨피그 `diff` 확인 기능
-- [ ] Microsoft 계정 연동 및 게임 실행
-- [ ] 백업 기능 추가
+# 버전 목록과 롤백
+mcl-pack --out /srv/mcl-public versions main
+mcl-pack --out /srv/mcl-public rollback main 20261130-120000
+```
+
+`--out` 대신 `MCL_PUBLIC_DIR` 환경변수를 써도 됩니다. 설정 방법은 [`examples/pack.toml`](examples/pack.toml)을 참고하세요.
+
+### 레이어
+
+여러 소스를 위에서부터 겹쳐 최종 파일 목록을 만듭니다. 뒤 레이어가 앞 레이어를 덮어씁니다.
+
+| 레이어 | 설명 |
+|---|---|
+| `dir = "..."` | 게임 폴더 구조 그대로인 로컬 폴더 (마크 서버 폴더, 클라이언트 전용 추가 파일 등) |
+| `mrpack = "..."` | Modrinth 모드팩. 모드는 Modrinth CDN URL과 함께 manifest에 기록되고, 서버 전용 파일은 제외됩니다 |
+
+각 레이어에 `include` / `exclude` glob을 지정할 수 있습니다.
+
+### 파일 정책
+
+| 정책 | 클라이언트 동작 |
+|---|---|
+| `overwrite` (기본) | 항상 서버와 동일하게 유지합니다. 서버에서 빠지면 삭제합니다 |
+| `ask` | 유저가 손대지 않았으면 조용히 갱신하고, 유저 수정과 서버 변경이 겹치면 diff를 보여주고 묻습니다 |
+| `once` | 로컬에 없을 때만 한 번 설치합니다 (`options.txt`, `servers.dat` 등) |
+| `keep-local` | 배포하지 않습니다 |
+
+유저가 `mods/`에 직접 넣은 파일은 런처가 설치한 적이 없으므로 건드리지 않습니다.
+
+## 개발
+
+```bash
+cargo test
+cargo clippy --all-targets
+```
+
+## 로드맵
+
+- [x] manifest 스펙, 3-way 동기화 계획
+- [x] `mcl-pack publish`: 로컬 폴더 / `.mrpack` 레이어, 정책, 버전 관리, 롤백
+- [ ] `mcl-pack`: Modrinth 프로젝트 ID로 모드팩 받기, CurseForge 모드팩 레이어
+- [ ] `mcl-sync`: 다운로드, 백업, 상태 저장, Prism 인스턴스 생성 및 실행
+- [ ] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
+- [ ] Prism 번들 배포 (Windows)

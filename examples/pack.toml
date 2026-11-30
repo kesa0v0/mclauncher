@@ -1,0 +1,41 @@
+# mcl-pack 설정 예시
+#
+#   mcl-pack --out /srv/mcl-public publish examples/pack.toml
+#
+# 주의: TOML에서 최상위 키(name, remove 등)는 반드시 [[layer]] / [policy] 보다 위에 적어야 한다.
+# 아래쪽에 적으면 바로 위 테이블에 속한 것으로 해석된다.
+
+name = "main"
+
+# mrpack 레이어를 쓰면 생략 가능 (적으면 mrpack 값을 덮어씀)
+minecraft = "1.21.1"
+loader = { type = "neoforge", version = "21.1.77" }
+
+# 최종 결과에서 뺄 파일 (glob). '/'로 끝나면 폴더 전체.
+remove = ["mods/server-only-*.jar"]
+
+# 레이어는 위에서부터 겹쳐지고, 뒤 레이어가 앞 레이어를 덮어쓴다.
+
+# (선택) 기반 모드팩
+# [[layer]]
+# mrpack = "base.mrpack"
+
+# 마크 서버 폴더에서 클라이언트에 필요한 부분만 가져오기
+[[layer]]
+dir = "/srv/minecraft/main"
+include = ["mods/", "config/", "kubejs/", "defaultconfigs/"]
+
+# 클라이언트 전용 추가 파일 (셰이더, 미니맵 모드, servers.dat 등). 게임 폴더 구조 그대로 둔다.
+[[layer]]
+dir = "client-extra"
+
+# 파일별 정책. 위에서부터 평가하고, 마지막으로 매칭된 규칙이 이긴다. 기본값은 overwrite.
+#   overwrite  : 항상 서버와 동일하게 유지. 서버에서 빠지면 삭제
+#   ask        : 유저가 고친 파일과 서버 변경이 겹치면 diff를 보여주고 묻기
+#   once       : 로컬에 없을 때만 한 번 설치하고 이후로는 건드리지 않음
+#   keep-local : 배포하지 않음
+[policy]
+"config/" = "ask"
+"config/neoforge-common.toml" = "overwrite"
+"options.txt" = "once"
+"servers.dat" = "once"

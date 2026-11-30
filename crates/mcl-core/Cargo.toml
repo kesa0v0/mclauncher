@@ -1,0 +1,13 @@
+[package]
+name = "mcl-core"
+description = "MCLauncher 공용 타입: manifest 스펙, 경로 검증, 해시, 3-way 동기화 계획"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+thiserror.workspace = true

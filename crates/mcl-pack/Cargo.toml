@@ -1,0 +1,24 @@
+[package]
+name = "mcl-pack"
+description = "MCLauncher 관리자 CLI: pack.toml로 모드팩을 빌드해 정적 디렉토리에 publish"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+mcl-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+hex.workspace = true
+globset.workspace = true
+toml = { version = "0.8", features = ["preserve_order"] }
+indexmap = { version = "2", features = ["serde"] }
+walkdir = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+ureq = "2"
+tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
