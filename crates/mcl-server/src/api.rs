@@ -3,10 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path as FsPath, PathBuf};
 
-use axum::extract::{Extension, Path, State};
+use axum::body::Body;
+use axum::extract::{Extension, Path, Query, State};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use mcl_core::Manifest;
+use mcl_core::{LauncherRelease, Manifest};
 use mcl_pack::config::{LayerSource, PackConfig};
 use mcl_pack::gc::GcOptions;
 use mcl_pack::log::Logger;
@@ -33,6 +34,7 @@ pub fn router() -> Router<Shared> {
         )
         .route("/packs/{name}/mkdir", post(files::mkdir))
         .route("/gc", post(gc))
+        .route("/launcher", get(get_launcher).put(put_launcher))
         .route("/jobs", get(list_jobs))
         .route("/jobs/{id}", get(get_job))
 }
@@ -313,7 +315,9 @@ title = "{title}"
 # server = "mc.example.com"      # 플레이 시 바로 접속할 주소
 minecraft = "1.21.1"
 loader = {{ type = "neoforge", version = "21.1.77" }}
-# remove = ["mods/server-only-*.jar"]
+# remove = ["mods/unwanted-*.jar"]
+# 서버 폴더의 모드 중 Modrinth 에 서버 전용으로 등록된 모드는 자동으로 뺀다. 끄려면 false.
+# auto-side = false
 
 # 기반 모드팩 (선택)
 # [[layer]]
@@ -333,6 +337,11 @@ dir = "extras"
 "config/" = "ask"
 "options.txt" = "once"
 "servers.dat" = "once"
+
+# 클라이언트 / 서버 전용 지정 (자동 판정보다 우선). server 는 배포하지 않는다.
+# [side]
+# "mods/spark-*.jar" = "server"
+# "mods/some-mod.jar" = "both"       # 자동 판정이 틀렸을 때
 
 # [instance]
 # memory = 8192
@@ -465,7 +474,11 @@ async fn publish(
                 job.log(&format!("변경 사항 없음 (현재 버전 {current})"));
                 json!({ "status": "unchanged", "version": current })
             }
-            Outcome::Published { manifest, diff } => {
+            Outcome::Published {
+                manifest,
+                diff,
+                server_only,
+            } => {
                 job.log(&format!(
                     "배포 완료: {} (파일 {}개)",
                     manifest.version,
@@ -487,6 +500,7 @@ async fn publish(
                     "added": diff.added,
                     "changed": diff.changed,
                     "removed": diff.removed,
+                    "serverOnly": server_only.iter().map(|s| s.path.to_string()).collect::<Vec<_>>(),
                 })
             }
         });
@@ -562,6 +576,53 @@ async fn gc(
         job.finish(result);
     });
     Ok(Json(JobRef { id }))
+}
+
+// ───────────────────────── 런처 ─────────────────────────
+
+async fn get_launcher(State(st): State<Shared>) -> ApiResult<Option<LauncherRelease>> {
+    blocking(move || Ok(mcl_pack::launcher::current(&st.cfg.public_dir)?))
+        .await
+        .map(Json)
+}
+
+#[derive(Deserialize)]
+struct LauncherQuery {
+    version: String,
+    notes: Option<String>,
+}
+
+/// 본문: mclauncher.exe 바이트. `?version=0.2.0&notes=...`
+async fn put_launcher(
+    State(st): State<Shared>,
+    Query(q): Query<LauncherQuery>,
+    body: Body,
+) -> ApiResult<LauncherRelease> {
+    if !mcl_core::is_valid_ident(&q.version) {
+        return Err(ApiError::bad(
+            "버전은 영문/숫자/-/_/. 만 사용할 수 있습니다",
+        ));
+    }
+    let dir = st.cfg.public_dir.join(".mcl-pack");
+    tokio::fs::create_dir_all(&dir).await?;
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let tmp = dir.join(format!("launcher-upload-{nonce}.exe"));
+    files::save_body(body, &tmp, 512 * 1024 * 1024).await?;
+    let path = tmp.clone();
+    let result = blocking(move || {
+        Ok(mcl_pack::launcher::publish_launcher(
+            &st.cfg.public_dir,
+            &path,
+            &q.version,
+            q.notes,
+        )?)
+    })
+    .await;
+    let _ = tokio::fs::remove_file(&tmp).await;
+    result.map(Json)
 }
 
 async fn list_jobs(State(st): State<Shared>) -> Json<Vec<Job>> {

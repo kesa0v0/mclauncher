@@ -9,7 +9,7 @@ use globset::{Glob, GlobBuilder, GlobMatcher, GlobSet, GlobSetBuilder};
 
 use crate::config::RulePolicy;
 
-fn glob(pattern: &str) -> Result<Glob> {
+pub(crate) fn glob(pattern: &str) -> Result<Glob> {
     let p = if pattern.ends_with('/') {
         format!("{pattern}**")
     } else {

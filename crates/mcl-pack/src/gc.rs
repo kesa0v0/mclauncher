@@ -4,6 +4,7 @@
 //! - 남은 버전 어디에서도 쓰지 않는 오브젝트를 지운다.
 //! - 모드팩 파일(.mrpack / CurseForge zip)도 오브젝트에 저장되지만 manifest 에서 쓰지 않으므로
 //!   지워진다. 다음 publish 때 다시 받는다.
+//! - 현재 배포 중인 런처 exe (`launcher/latest.json`) 는 남긴다.
 
 use std::collections::HashSet;
 use std::fs;
@@ -40,6 +41,11 @@ pub fn gc(out: &Path, opts: &GcOptions) -> Result<GcReport> {
     let _lock = Lock::acquire(out)?;
     let mut report = GcReport::default();
     let mut referenced: HashSet<String> = HashSet::new();
+
+    // 배포 중인 런처 exe
+    if let Some(r) = crate::launcher::current(out)? {
+        referenced.insert(r.sha256);
+    }
 
     let packs_dir = out.join("packs");
     let pack_dirs = match fs::read_dir(&packs_dir) {

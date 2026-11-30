@@ -14,6 +14,7 @@ use crate::http::Fetcher;
 use crate::layers::{self, Source};
 use crate::lock::Lock;
 use crate::log::Logger;
+use crate::side::{self, ServerOnly, SideRules};
 use crate::store::Store;
 
 #[derive(Debug, Default)]
@@ -29,8 +30,15 @@ pub struct PublishArgs {
 #[derive(Debug)]
 #[allow(clippy::large_enum_variant)]
 pub enum Outcome {
-    Published { manifest: Manifest, diff: Diff },
-    Unchanged { current: String },
+    Published {
+        manifest: Manifest,
+        diff: Diff,
+        /// 서버 전용으로 판정되어 배포하지 않은 파일
+        server_only: Vec<ServerOnly>,
+    },
+    Unchanged {
+        current: String,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -44,8 +52,21 @@ pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
     let (cfg, base) = PackConfig::load(&args.config)?;
     let _lock = Lock::acquire(&args.out)?;
     let mut store = Store::open(&args.out, fetcher, args.log.clone())?;
-    let collected = layers::collect(&cfg, &base, &mut store, args.curseforge_key.as_deref())?;
+    let mut collected = layers::collect(&cfg, &base, &mut store, args.curseforge_key.as_deref())?;
     let rules = PolicyRules::new(&cfg.policy)?;
+    let server_only = side::filter(
+        &mut collected.files,
+        &SideRules::new(&cfg.side)?,
+        cfg.auto_side,
+        fetcher,
+        &args.log,
+    );
+    for s in &server_only {
+        args.log.log(format!(
+            "서버 전용이라 배포하지 않음: {} ({})",
+            s.path, s.reason
+        ));
+    }
 
     // 자동으로 받을 수 없는 파일이 남아 있으면 무엇을 직접 받아야 하는지 한 번에 알려준다.
     let unavailable: Vec<String> = collected
@@ -137,7 +158,11 @@ pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
 
     write_json(&version_path, &manifest)?;
     set_latest(&args.out, &manifest)?;
-    Ok(Outcome::Published { manifest, diff })
+    Ok(Outcome::Published {
+        manifest,
+        diff,
+        server_only,
+    })
 }
 
 fn diff(prev: Option<&Manifest>, next: &Manifest) -> Diff {

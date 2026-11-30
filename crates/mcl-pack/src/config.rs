@@ -7,6 +7,8 @@ use indexmap::IndexMap;
 use mcl_core::{InstanceSettings, Loader};
 use serde::Deserialize;
 
+pub use crate::side::Side;
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackConfig {
@@ -29,6 +31,16 @@ pub struct PackConfig {
     /// glob → 정책. 위에서부터 평가하고 마지막으로 매칭된 규칙이 이긴다. 기본값 overwrite.
     #[serde(default)]
     pub policy: IndexMap<String, RulePolicy>,
+    /// glob → client / server / both. server 로 지정된 파일은 배포하지 않는다. 마지막 매치 우선.
+    #[serde(default)]
+    pub side: IndexMap<String, Side>,
+    /// [side] 규칙이 없는 로컬 mods/*.jar 중 Modrinth 에 서버 전용으로 등록된 모드를 자동으로 뺀다.
+    #[serde(default = "yes", rename = "auto-side")]
+    pub auto_side: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// 레이어 하나. 소스 키(dir / mrpack / modrinth / curseforge / curseforge-zip) 중 정확히 하나를 쓴다.
@@ -141,6 +153,7 @@ impl PackConfig {
         }
         crate::globs::set(&cfg.remove)?;
         crate::globs::PolicyRules::new(&cfg.policy)?;
+        crate::side::SideRules::new(&cfg.side)?;
         for l in &cfg.layers {
             crate::globs::set(&l.include)?;
             crate::globs::set(&l.exclude)?;
@@ -233,6 +246,15 @@ mod tests {
         assert_eq!(cfg.layers[0].file, Some(IdOrName::Id(6000000)));
         let keys: Vec<_> = cfg.policy.keys().cloned().collect();
         assert_eq!(keys, ["config/", "config/always.toml", "options.txt"]);
+    }
+
+    #[test]
+    fn example_file_is_valid() {
+        let cfg =
+            PackConfig::parse(include_str!("../../../examples/pack.toml"), Path::new(".")).unwrap();
+        assert!(cfg.auto_side);
+        assert_eq!(cfg.side.get("mods/spark-*.jar"), Some(&Side::Server));
+        assert_eq!(cfg.instance.memory, Some(8192));
     }
 
     #[test]

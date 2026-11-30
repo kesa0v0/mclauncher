@@ -181,3 +181,85 @@ fn curseforge_layer() {
         assert_eq!(url.starts_with(CF), key.as_deref() == Some("KEY"), "{url}");
     }
 }
+
+#[test]
+fn server_only_mods_are_excluded() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write(
+        &root.join("pack.toml"),
+        r#"name = "s"
+minecraft = "1.21.1"
+loader = { type = "neoforge", version = "21.1.77" }
+
+[[layer]]
+dir = "server"
+
+[side]
+"mods/forced-*.jar" = "server"
+"mods/lookup-but-kept.jar" = "both"
+"#,
+    );
+    write(&root.join("server/mods/jei.jar"), "jei");
+    write(&root.join("server/mods/servercore.jar"), "servercore");
+    write(&root.join("server/mods/forced-1.0.jar"), "forced");
+    write(&root.join("server/mods/lookup-but-kept.jar"), "kept");
+    write(&root.join("server/config/servercore.toml"), "x");
+
+    let mut http = FakeHttp::default();
+    http.json(
+        "https://api.modrinth.com/v2/version_files",
+        serde_json::json!({
+            sha1_hex(b"jei"): { "project_id": "P_JEI" },
+            sha1_hex(b"servercore"): { "project_id": "P_SC" },
+        }),
+    );
+    http.json(
+        "https://api.modrinth.com/v2/projects?ids=%5B%22P_JEI%22%2C%22P_SC%22%5D",
+        serde_json::json!([
+            { "id": "P_JEI", "title": "JEI", "client_side": "required", "server_side": "optional" },
+            { "id": "P_SC", "title": "ServerCore", "client_side": "unsupported", "server_side": "required" },
+        ]),
+    );
+
+    let Outcome::Published {
+        manifest,
+        server_only,
+        ..
+    } = publish(&args(root, None), &http).unwrap()
+    else {
+        panic!()
+    };
+    let paths: Vec<_> = manifest.files.iter().map(|f| f.path.to_string()).collect();
+    assert_eq!(
+        paths,
+        [
+            "config/servercore.toml",
+            "mods/jei.jar",
+            "mods/lookup-but-kept.jar"
+        ]
+    );
+    let excluded: Vec<_> = server_only
+        .iter()
+        .map(|s| (s.path.to_string(), s.reason.clone()))
+        .collect();
+    assert_eq!(
+        excluded,
+        [
+            ("mods/forced-1.0.jar".into(), "[side] 규칙".into()),
+            ("mods/servercore.jar".into(), "Modrinth: ServerCore".into()),
+        ] as [(String, String); 2]
+    );
+
+    // Modrinth 조회가 실패해도 배포는 된다 (서버 전용 판정만 빠짐)
+    write(&root.join("server/mods/new.jar"), "new");
+    let mut a = args(root, None);
+    a.version = Some("v2".into());
+    let Outcome::Published { manifest, .. } = publish(&a, &FakeHttp::default()).unwrap() else {
+        panic!()
+    };
+    assert!(manifest
+        .files
+        .iter()
+        .any(|f| f.path.as_str() == "mods/servercore.jar"));
+}

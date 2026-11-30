@@ -14,7 +14,11 @@ minecraft = "1.21.1"
 loader = { type = "neoforge", version = "21.1.77" }
 
 # 최종 결과에서 뺄 파일 (glob). '/'로 끝나면 폴더 전체.
-remove = ["mods/server-only-*.jar"]
+remove = ["mods/unwanted-*.jar"]
+
+# dir 레이어의 mods/*.jar 중 Modrinth 에 "클라이언트 미지원"(서버 전용)으로 등록된 모드는
+# 자동으로 배포에서 뺀다. 기본값 true. 끄려면 false. (Modrinth 에 없는 모드는 그대로 배포)
+# auto-side = false
 
 # 레이어는 위에서부터 겹쳐지고, 뒤 레이어가 앞 레이어를 덮어쓴다.
 
@@ -52,6 +56,14 @@ dir = "client-extra"
 "config/neoforge-common.toml" = "overwrite"
 "options.txt" = "once"
 "servers.dat" = "once"
+
+# 클라이언트 / 서버 전용 지정. 마지막으로 매칭된 규칙이 이기고, 자동 판정보다 우선한다.
+#   client : 클라이언트 전용 (배포함)
+#   server : 서버 전용 (배포하지 않음. 클라이언트에 예전에 받은 게 있으면 지움)
+#   both   : 양쪽 (배포함. 자동 판정이 틀렸을 때 사용)
+[side]
+"mods/spark-*.jar" = "server"
+"mods/chunky-*.jar" = "server"
 
 # (선택) 실행 설정. 메모리는 "최소 보장" 값이라, 유저가 더 크게 잡아 둔 값은 줄이지 않는다.
 [instance]

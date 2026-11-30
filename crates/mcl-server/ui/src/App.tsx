@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Job, type PackSummary } from "./api";
-import { GcDialog, NewPackDialog } from "./Dialogs";
+import { GcDialog, LauncherDialog, NewPackDialog } from "./Dialogs";
 import { JobPanel } from "./JobPanel";
 import { PackView } from "./PackView";
 
@@ -10,7 +10,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(location.hash.slice(1)).get("pack"));
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"new" | "gc" | null>(null);
+  const [dialog, setDialog] = useState<"new" | "gc" | "launcher" | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const refresh = useCallback(async () => {
@@ -67,6 +67,9 @@ export default function App() {
           <span className="brand-mark" aria-hidden /> MCLauncher 관리
         </div>
         <div className="topbar-right">
+          <button className="btn btn-ghost" onClick={() => setDialog("launcher")}>
+            런처 배포
+          </button>
           <button className="btn btn-ghost" onClick={() => setDialog("gc")} disabled={running}>
             저장 공간 정리
           </button>
@@ -130,6 +133,7 @@ export default function App() {
           }}
         />
       )}
+      {dialog === "launcher" && <LauncherDialog onClose={() => setDialog(null)} />}
       {dialog === "gc" && (
         <GcDialog
           onClose={() => setDialog(null)}

@@ -26,6 +26,7 @@ public/
 ├─ packs/index.json                  배포 중인 팩 목록
 ├─ packs/<pack>/latest.json          현재 버전 manifest
 ├─ packs/<pack>/versions/<ver>.json  과거 버전 (롤백용)
+├─ launcher/latest.json              런처 자동 업데이트 정보
 └─ objects/<sha256 앞 2자>/<sha256>   파일 본문 (내용 주소, 불변 → 영구 캐시 가능)
 ```
 
@@ -44,6 +45,7 @@ https://mcl.example.com/admin/    관리자 화면 (Traefik + Authentik forward 
 - 팩 만들기, `pack.toml` 편집 (저장 전 검증, 없는 경로 경고)
 - 배포(진행 로그 실시간 표시), 강제 배포, 버전 기록과 변경 내역, 되돌리기
 - 팩 작업 폴더 파일 관리: `extras/`에 클라이언트 전용 파일 업로드 (끌어다 놓기 가능)
+- 런처 배포: `mclauncher.exe`를 올리면 플레이어 런처가 자동으로 업데이트
 - 저장 공간 정리 (미리보기 → 실행)
 
 ### 설치
@@ -96,9 +98,13 @@ mcl-pack --out /srv/mcl-public rollback main 20261130-120000
 # 쓰지 않는 파일 정리 (최근 5개 버전만 남기기, 현재 버전은 항상 유지)
 mcl-pack --out /srv/mcl-public gc --keep-versions 5 --dry-run   # 미리보기
 mcl-pack --out /srv/mcl-public gc --keep-versions 5
+
+# 런처 배포 (플레이어 런처가 다음 실행 때 자동 업데이트)
+mcl-pack --out /srv/mcl-public launcher mclauncher.exe --version 0.2.0 --notes "충돌 화면 개선"
+mcl-pack --out /srv/mcl-public launcher          # 현재 배포 정보
 ```
 
-publish / rollback / gc 는 동시에 실행되지 않도록 `.mcl-pack/lock` 으로 잠급니다.
+publish / rollback / gc / launcher 는 동시에 실행되지 않도록 `.mcl-pack/lock` 으로 잠급니다.
 
 `--out` 대신 `MCL_PUBLIC_DIR` 환경변수를 써도 됩니다. 설정 방법은 [`examples/pack.toml`](examples/pack.toml)을 참고하세요.
 
@@ -125,6 +131,24 @@ publish / rollback / gc 는 동시에 실행되지 않도록 `.mcl-pack/lock` �
 - 제작자가 외부 배포를 막아 둔 모드는 API로 받을 수 없습니다. publish가 해당 파일 목록과 다운로드 페이지를 알려주면,
   직접 받아서 뒤쪽 `dir` 레이어의 같은 경로(예: `extras/mods/xxx.jar`)에 넣고 다시 publish하세요.
 - 모드, 리소스팩, 셰이더 외의 종류는 건너뜁니다 (경고 출력).
+
+### 클라이언트 / 서버 전용 모드
+
+배포 파일은 플레이어가 받아 가는 것이라 서버 전용 모드는 빼야 합니다.
+
+- `dir` 레이어의 `mods/*.jar`는 publish 때 파일 해시로 Modrinth에 물어서, "클라이언트 미지원"으로 등록된 모드를
+  자동으로 뺍니다 (`auto-side = false`로 끌 수 있음). Modrinth에 없는 모드와 조회 실패 시에는 그대로 배포합니다.
+- 모드팩 레이어는 모드팩에 적힌 값(mrpack의 `env.client`)을 따릅니다.
+- `[side]` 표로 직접 지정할 수 있고, 자동 판정보다 우선합니다.
+
+```toml
+[side]
+"mods/spark-*.jar" = "server"     # 배포하지 않음
+"mods/some-mod.jar" = "both"      # 자동 판정이 틀렸을 때 강제로 배포
+```
+
+빠진 파일은 publish 로그에 이유와 함께 표시됩니다. 클라이언트 전용 모드(미니맵, 셰이더 로더 등)는 서버에 넣지 말고
+`extras/` 같은 별도 `dir` 레이어에 두면 됩니다.
 
 ### 파일 정책
 
@@ -174,8 +198,18 @@ npm run dev          # 브라우저에서 http://localhost:1420 → 가짜 백�
 npx tauri dev        # 실제 앱 (Linux는 webkit2gtk-4.1 개발 패키지 필요)
 ```
 
-브라우저 미리보기에서는 `?scenario=fresh|conflict|noserver`로 상황을 바꿔 볼 수 있습니다.
+브라우저 미리보기에서는 `?scenario=fresh|conflict|noserver|update`로 상황을 바꿔 볼 수 있습니다.
 실제 앱은 개발 중에 `MCL_HOME`(설정 파일 폴더), `MCL_SERVER`, `MCL_PRISM_DIR` 환경변수로 경로를 바꿀 수 있습니다.
+
+### 자동 업데이트
+
+런처는 시작할 때 `<서버>/launcher/latest.json`을 확인해 자기 exe와 sha256이 다르면 업데이트 배너를 띄웁니다.
+"지금 업데이트"를 누르면 새 exe를 받아 검증한 뒤 교체하고 다시 시작합니다 (실행 중인 exe는 `.old`로 옮겼다가 다음 실행 때 지움).
+버전 비교를 하지 않으므로 예전 exe를 다시 올리면 그대로 되돌아갑니다.
+
+- 관리자 화면의 "런처 배포" 또는 `mcl-pack launcher`로 CI 결과물 안의 `mclauncher.exe`를 올립니다.
+- Prism은 업데이트 대상이 아닙니다. Prism을 바꾸려면 zip을 다시 나눠 주세요.
+- 개발 빌드는 확인하지 않습니다. `mclauncher.json`에 `"autoUpdate": false`를 넣으면 끌 수 있습니다.
 
 ## 클라이언트 CLI: 동기화와 실행
 
@@ -253,4 +287,5 @@ cargo clippy --all-targets
 - [x] Prism 첫 실행 설정 미리 채우기 (언어, Java 자동, 테마, 자동 업데이트 끄기)
 - [x] 게임 실행 중 동기화 막기
 - [x] 팩별 메모리 / JVM 인자
-- [ ] 런처 자체 업데이트
+- [x] 런처 자동 업데이트
+- [x] 서버 전용 모드 자동 제외 (Modrinth 조회, `[side]` 규칙)

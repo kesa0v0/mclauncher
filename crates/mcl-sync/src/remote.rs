@@ -5,10 +5,10 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
-use mcl_core::{object_rel_path, FileEntry, Manifest, PackIndex};
+use mcl_core::{object_rel_path, FileEntry, LauncherRelease, Manifest, PackIndex, LAUNCHER_LATEST};
 use sha2::{Digest, Sha256};
 
-use crate::http::{get_json, Http};
+use crate::http::{get_json, Http, HttpStatus};
 
 pub struct Remote<'a> {
     base: String,
@@ -43,6 +43,20 @@ impl<'a> Remote<'a> {
             bail!("manifest의 팩 이름이 다름: {}", m.pack);
         }
         Ok(m)
+    }
+
+    /// 배포된 런처 정보. 배포한 적이 없으면 None.
+    pub fn launcher(&self) -> Result<Option<LauncherRelease>> {
+        let url = format!("{}/{LAUNCHER_LATEST}", self.base);
+        let r: LauncherRelease = match get_json(self.http, &url) {
+            Ok(r) => r,
+            Err(e) if e.downcast_ref::<HttpStatus>().is_some_and(|s| s.0 == 404) => {
+                return Ok(None)
+            }
+            Err(e) => return Err(e.context("런처 업데이트 정보를 가져올 수 없음")),
+        };
+        r.validate().map_err(|e| anyhow!("잘못된 런처 정보: {e}"))?;
+        Ok(Some(r))
     }
 
     pub fn object_url(&self, sha256: &str) -> String {

@@ -43,6 +43,14 @@ export interface Job {
   error: string | null;
 }
 
+export interface LauncherRelease {
+  version: string;
+  sha256: string;
+  size: number;
+  publishedAt: string;
+  notes?: string | null;
+}
+
 export interface FileEntry {
   name: string;
   path: string;
@@ -88,6 +96,9 @@ export const api = {
   upload: (name: string, path: string, file: Blob) => call("PUT", `packs/${name}/files/${enc(path)}`, file),
   remove: (name: string, path: string) => call("DELETE", `packs/${name}/files/${enc(path)}`),
   mkdir: (name: string, path: string) => call("POST", `packs/${name}/mkdir`, { path }),
+  launcher: () => call<LauncherRelease | null>("GET", "launcher"),
+  publishLauncher: (exe: Blob, version: string, notes: string) =>
+    call<LauncherRelease>("PUT", `launcher?version=${encodeURIComponent(version)}&notes=${encodeURIComponent(notes)}`, exe),
 };
 
 export function formatBytes(n: number): string {

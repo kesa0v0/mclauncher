@@ -5,6 +5,7 @@
 //! MCLauncher/
 //! ├─ mclauncher.exe
 //! ├─ mclauncher.json     { "server": "https://..." }  (관리자가 미리 넣어 배포)
+//! │                      "autoUpdate": false 로 자동 업데이트를 끌 수 있다
 //! └─ prism/              포터블 Prism Launcher
 //! ```
 //! 개발 중에는 `MCL_HOME`, `MCL_SERVER`, `MCL_PRISM_DIR` 환경변수로 바꿀 수 있다.
@@ -25,8 +26,12 @@ use tauri::{AppHandle, Emitter, Manager};
 // ───────────────────────── 설정 ─────────────────────────
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Config {
     server: Option<String>,
+    /// false 면 시작할 때 런처 업데이트를 확인하지 않는다
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auto_update: Option<bool>,
 }
 
 fn app_dir() -> PathBuf {
@@ -192,7 +197,11 @@ fn set_server(server: String) -> CmdResult<()> {
     if !(server.starts_with("http://") || server.starts_with("https://")) {
         return Err("http:// 또는 https:// 로 시작하는 주소를 입력하세요".into());
     }
-    let cfg = Config { server: Some(server) };
+    let mut cfg: Config = std::fs::read(config_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    cfg.server = Some(server);
     std::fs::write(config_path(), serde_json::to_vec_pretty(&cfg).unwrap())
         .map_err(|e| format!("설정을 저장할 수 없습니다: {e}"))
 }
@@ -353,10 +362,62 @@ fn launch(pack: String, server: Option<String>) -> CmdResult<()> {
         .map_err(|e| format!("{e:#}"))
 }
 
+// ───────────────────────── 자동 업데이트 ─────────────────────────
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateView {
+    version: String,
+    notes: Option<String>,
+    size: u64,
+}
+
+fn current_exe() -> Result<PathBuf> {
+    std::env::current_exe().context("실행 파일 경로를 알 수 없음")
+}
+
+/// 서버에 다른 런처가 올라와 있으면 그 정보. 개발 빌드나 `autoUpdate: false` 면 확인하지 않는다.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> CmdResult<Option<UpdateView>> {
+    if cfg!(debug_assertions) || load_config().auto_update == Some(false) {
+        return Ok(None);
+    }
+    blocking(app, |_, st| {
+        let Ok(remote) = st.remote() else {
+            return Ok(None);
+        };
+        Ok(mcl_sync::update::check(&remote, &current_exe()?)?.map(|r| UpdateView {
+            version: r.version,
+            notes: r.notes,
+            size: r.size,
+        }))
+    })
+    .await
+}
+
+/// 새 런처를 받아 교체한 뒤 다시 시작한다.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> CmdResult<()> {
+    blocking(app.clone(), |_, st| {
+        let remote = st.remote()?;
+        let exe = current_exe()?;
+        let release = mcl_sync::update::check(&remote, &exe)?.context("이미 최신 버전입니다")?;
+        mcl_sync::update::install(&remote, &release, &exe)
+    })
+    .await?;
+    app.restart()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
+        .setup(|_| {
+            if let Ok(exe) = std::env::current_exe() {
+                mcl_sync::update::cleanup(&exe);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_config,
             set_server,
@@ -366,7 +427,9 @@ pub fn run() {
             open_game_folder,
             start_sync,
             finish_sync,
-            launch
+            launch,
+            check_update,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("MCLauncher 실행 실패");

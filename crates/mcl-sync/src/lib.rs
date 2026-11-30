@@ -18,6 +18,7 @@ pub mod remote;
 pub mod scan;
 pub mod state;
 pub mod sync;
+pub mod update;
 
 pub use remote::Remote;
 pub use sync::{Instance, Prepared, Progress, Resolution};

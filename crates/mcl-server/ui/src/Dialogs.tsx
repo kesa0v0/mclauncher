@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api, formatBytes, formatTime, type LauncherRelease } from "./api";
 
 export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   useEffect(() => {
@@ -83,6 +83,88 @@ export function GcDialog({ onClose, onStart }: { onClose: () => void; onStart: (
           정리하기
         </button>
       </div>
+    </Modal>
+  );
+}
+
+export function LauncherDialog({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState<LauncherRelease | null | undefined>(undefined);
+  const [file, setFile] = useState<File | null>(null);
+  const [version, setVersion] = useState("");
+  const [notes, setNotes] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [inputKey, setInputKey] = useState(0);
+
+  useEffect(() => {
+    api.launcher().then(setCurrent).catch((e) => setError(String(e)));
+  }, []);
+
+  const valid = file && /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/.test(version);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    try {
+      setCurrent(await api.publishLauncher(file, version, notes));
+      setDone(true);
+      setFile(null);
+      setInputKey((k) => k + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <Modal title="런처 배포" onClose={onClose}>
+      <p className="muted">
+        올린 mclauncher.exe 는 플레이어 런처가 다음에 켜질 때 자동으로 받아 교체해요. 예전 exe 를 다시 올리면 그 버전으로 되돌아가요.
+      </p>
+      <div className="launcher-current">
+        {current === undefined ? (
+          "불러오는 중…"
+        ) : current ? (
+          <>
+            <strong>현재 배포 중: {current.version}</strong>
+            <span className="muted small">
+              {formatBytes(current.size)} · {formatTime(current.publishedAt)}
+            </span>
+            {current.notes && <pre className="small">{current.notes}</pre>}
+          </>
+        ) : (
+          <span className="muted">아직 배포한 런처가 없어요.</span>
+        )}
+      </div>
+      <form onSubmit={submit}>
+        <label className="field">
+          <span>mclauncher.exe</span>
+          <input key={inputKey} type="file" accept=".exe" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setDone(false); }} />
+          <small>CI 결과물(MCLauncher-windows) 안의 mclauncher.exe 하나만 올리세요. zip 은 안 돼요.</small>
+        </label>
+        <label className="field">
+          <span>버전</span>
+          <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="0.2.0" spellCheck={false} />
+        </label>
+        <label className="field">
+          <span>업데이트 내용 (선택)</span>
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="플레이어 런처에 표시돼요" />
+        </label>
+        {error && <p className="text-error">{error}</p>}
+        {done && <p className="text-ok">배포했어요.</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            닫기
+          </button>
+          <button className="btn btn-primary" disabled={!valid || uploading}>
+            {uploading ? "올리는 중…" : "배포"}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

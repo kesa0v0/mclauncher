@@ -60,6 +60,12 @@ export interface ApplyResult {
   released: string[];
 }
 
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+  size: number;
+}
+
 export type Choice = "remote" | "local";
 
 export interface Backend {
@@ -72,6 +78,10 @@ export interface Backend {
   startSync(pack: string, onProgress: (p: Progress) => void): Promise<SyncPlan>;
   finishSync(pack: string, resolutions: Record<string, Choice>): Promise<ApplyResult>;
   launch(pack: string, server: string | null): Promise<void>;
+  /** 서버에 다른 런처가 있으면 그 정보 */
+  checkUpdate(): Promise<UpdateInfo | null>;
+  /** 새 런처로 교체하고 다시 시작한다 (성공하면 돌아오지 않음) */
+  installUpdate(): Promise<void>;
 }
 
 const tauriBackend: Backend = {
@@ -91,6 +101,8 @@ const tauriBackend: Backend = {
   },
   finishSync: (pack, resolutions) => invoke("finish_sync", { pack, resolutions }),
   launch: (pack, server) => invoke("launch", { pack, server }),
+  checkUpdate: () => invoke("check_update"),
+  installUpdate: () => invoke("install_update"),
 };
 
 const inTauri = "__TAURI_INTERNALS__" in window;

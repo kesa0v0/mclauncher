@@ -59,6 +59,7 @@ code { font-size: 12.5px; background: var(--surface-2); padding: 1px 5px; border
 .small { font-size: 12px; }
 .spacer { flex: 1; }
 .text-error { color: var(--error); }
+.text-ok { color: var(--accent); font-weight: 600; }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
@@ -162,6 +163,10 @@ code { font-size: 12.5px; background: var(--surface-2); padding: 1px 5px; border
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .field > span { font-weight: 600; }
 .field small { color: var(--text-2); }
+.field textarea { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; resize: vertical; }
+.field input[type=file] { height: auto; padding: 6px; }
+.launcher-current { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.launcher-current pre { margin: 4px 0 0; white-space: pre-wrap; font-family: inherit; }
 .field input { height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input[type="number"] { width: 64px; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }

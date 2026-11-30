@@ -403,6 +403,22 @@ pre,
   font-weight: 600;
 }
 
+.banner-update {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  align-items: center;
+}
+.update-notes {
+  margin-top: 4px !important;
+  font-weight: 400;
+  opacity: 0.9;
+}
+.banner-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 /* ── 모달 ── */
 .backdrop {
   position: fixed;

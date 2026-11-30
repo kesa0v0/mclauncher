@@ -101,15 +101,31 @@ pub async fn upload(
         ".{}.upload",
         dest.file_name().unwrap().to_string_lossy()
     ));
-    let mut f = tokio::fs::File::create(&tmp).await?;
+    let total = save_body(body, &tmp, MAX_UPLOAD).await?;
+    tokio::fs::rename(&tmp, &dest).await?;
+    Ok(Json(
+        json!({ "path": rel.unwrap().to_string(), "size": total }),
+    ))
+}
+
+/// 요청 본문을 `path` 에 스트리밍으로 저장한다. 실패하면 파일을 지운다.
+pub(crate) async fn save_body(
+    body: Body,
+    path: &std::path::Path,
+    max: u64,
+) -> Result<u64, ApiError> {
+    let mut f = tokio::fs::File::create(path).await?;
     let mut stream = body.into_data_stream();
     let mut total = 0u64;
     let result: Result<(), ApiError> = async {
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|e| ApiError::bad(format!("업로드 중단: {e}")))?;
             total += chunk.len() as u64;
-            if total > MAX_UPLOAD {
-                return Err(ApiError::bad("파일이 너무 큽니다 (최대 2GB)"));
+            if total > max {
+                return Err(ApiError::bad(format!(
+                    "파일이 너무 큽니다 (최대 {} MB)",
+                    max / 1024 / 1024
+                )));
             }
             f.write_all(&chunk).await?;
         }
@@ -119,13 +135,10 @@ pub async fn upload(
     .await;
     drop(f);
     if let Err(e) = result {
-        let _ = tokio::fs::remove_file(&tmp).await;
+        let _ = tokio::fs::remove_file(path).await;
         return Err(e);
     }
-    tokio::fs::rename(&tmp, &dest).await?;
-    Ok(Json(
-        json!({ "path": rel.unwrap().to_string(), "size": total }),
-    ))
+    Ok(total)
 }
 
 pub async fn delete(

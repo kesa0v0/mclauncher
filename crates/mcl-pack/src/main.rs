@@ -50,6 +50,17 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
+    /// 런처 exe 를 배포 (플레이어 런처가 시작할 때 자동으로 업데이트). 인자 없이 실행하면 현재 정보 출력
+    Launcher {
+        /// mclauncher.exe 경로
+        exe: Option<PathBuf>,
+        /// 표시용 버전 (예: 0.2.0)
+        #[arg(long, requires = "exe")]
+        version: Option<String>,
+        /// 업데이트 내용 (런처에 표시)
+        #[arg(long, requires = "exe")]
+        notes: Option<String>,
+    },
 }
 
 fn main() -> Result<()> {
@@ -73,7 +84,9 @@ fn main() -> Result<()> {
                 Outcome::Unchanged { current } => {
                     println!("변경 사항 없음 (현재 버전 {current}). 강제로 배포하려면 --force");
                 }
-                Outcome::Published { manifest: m, diff } => {
+                Outcome::Published {
+                    manifest: m, diff, ..
+                } => {
                     println!(
                         "배포 완료: {} {} (MC {}, {:?} {}) 파일 {}개",
                         m.pack,
@@ -121,6 +134,32 @@ fn main() -> Result<()> {
                 r.freed_bytes as f64 / 1e6,
                 r.kept_objects
             );
+        }
+        Cmd::Launcher {
+            exe,
+            version,
+            notes,
+        } => {
+            let r = match exe {
+                Some(exe) => {
+                    let version =
+                        version.ok_or_else(|| anyhow::anyhow!("--version 을 지정해야 함"))?;
+                    let r = mcl_pack::launcher::publish_launcher(&cli.out, &exe, &version, notes)?;
+                    println!("런처 배포 완료");
+                    Some(r)
+                }
+                None => mcl_pack::launcher::current(&cli.out)?,
+            };
+            match r {
+                Some(r) => println!(
+                    "버전 {} ({:.1} MB, {}) sha256 {}",
+                    r.version,
+                    r.size as f64 / 1e6,
+                    r.published_at,
+                    r.sha256
+                ),
+                None => println!("배포된 런처 없음"),
+            }
         }
         Cmd::Rollback { pack, version } => {
             let m = publish::rollback(&cli.out, &pack, &version)?;

@@ -2,6 +2,7 @@
 //   ?scenario=fresh     로그인 안 됨, 첫 설치
 //   ?scenario=conflict  config 충돌 발생
 //   ?scenario=noserver  서버 주소 미설정
+//   ?scenario=update    새 런처 버전 있음
 import type { Account, Backend, Choice, Pack } from "./api";
 
 const scenario = new URLSearchParams(location.search).get("scenario") ?? "conflict";
@@ -100,5 +101,15 @@ export const mockBackend: Backend = {
   },
   async launch() {
     await sleep(300);
+  },
+  async checkUpdate() {
+    await sleep(500);
+    return scenario === "update"
+      ? { version: "0.2.0", notes: "충돌 화면 개선\n서버 상태 표시 추가", size: 11_800_000 }
+      : null;
+  },
+  async installUpdate() {
+    await sleep(2000);
+    location.reload();
   },
 };

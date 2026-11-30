@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! /packs/*, /objects/*    배포 파일 (누구나 접근, 클라이언트가 받아 감)
+//! /launcher/latest.json    런처 자동 업데이트 정보
 //! /admin/                 관리자 웹 화면
 //! /admin/api/*            관리자 API
 //! ```
@@ -84,8 +85,14 @@ pub fn app(state: Shared) -> Router {
         .nest_service(
             "/packs",
             tower::ServiceBuilder::new()
-                .layer(no_cache)
+                .layer(no_cache.clone())
                 .service(ServeDir::new(public.join("packs"))),
+        )
+        .nest_service(
+            "/launcher",
+            tower::ServiceBuilder::new()
+                .layer(no_cache.clone())
+                .service(ServeDir::new(public.join("launcher"))),
         )
         // 경로 접두사(예: /mcl) 아래에 있어도 동작하도록 상대 경로로 보낸다
         .route("/admin", get(|| async { Redirect::permanent("admin/") }))

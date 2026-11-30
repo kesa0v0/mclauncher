@@ -4,11 +4,13 @@
 //! manifest 스펙, 경로 규칙, 해시, 동기화 판정 로직을 이곳에 모아둔다.
 
 pub mod hash;
+pub mod launcher;
 pub mod manifest;
 pub mod plan;
 pub mod relpath;
 
 pub use hash::{hash_file, hash_reader, object_rel_path, Digest};
+pub use launcher::{LauncherRelease, LAUNCHER_LATEST};
 pub use manifest::{
     FileEntry, InstanceSettings, Loader, LoaderKind, Manifest, ManifestError, PackIndex,
     PackIndexEntry, Policy, SCHEMA_VERSION,

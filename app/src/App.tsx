@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, errorText, formatBytes, isMock, primaryAccount, type Account, type ApplyResult, type Choice, type ConfigView, type Pack, type Progress, type SyncPlan } from "./api";
+import { api, errorText, formatBytes, isMock, primaryAccount, type Account, type ApplyResult, type Choice, type ConfigView, type Pack, type Progress, type SyncPlan, type UpdateInfo } from "./api";
 import { ConflictDialog } from "./components/ConflictDialog";
 import { LoginDialog } from "./components/LoginDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -21,6 +21,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [showLogin, setShowLogin] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updating, setUpdating] = useState(false);
 
   const account = primaryAccount(accounts);
   const pack = packs?.find((p) => p.name === selected) ?? null;
@@ -53,7 +55,20 @@ export default function App() {
   useEffect(() => {
     refreshPacks();
     refreshAccounts();
+    // 업데이트 확인 실패는 런처 사용에 지장이 없으므로 조용히 넘어간다
+    api.checkUpdate().then(setUpdate).catch(() => {});
   }, [refreshPacks, refreshAccounts]);
+
+  async function installUpdate() {
+    setUpdating(true);
+    setError(null);
+    try {
+      await api.installUpdate();
+    } catch (e) {
+      setError(`런처 업데이트 실패: ${errorText(e)}`);
+      setUpdating(false);
+    }
+  }
 
   // Prism 창에서 돌아왔을 때 등: 창이 포커스를 받으면 계정과 Prism 위치를 다시 확인한다.
   useEffect(() => {
@@ -170,6 +185,26 @@ export default function App() {
         )}
 
         <main className="main">
+          {update && (
+            <div className="banner banner-update" role="status">
+              <div>
+                <strong>
+                  {updating ? "런처 업데이트 중… 끝나면 다시 시작돼요" : `새 런처 버전 ${update.version}이 있어요`}
+                </strong>
+                {update.notes && !updating && <pre className="update-notes">{update.notes}</pre>}
+              </div>
+              {!updating && (
+                <div className="banner-actions">
+                  <button className="btn btn-primary btn-sm" onClick={installUpdate} disabled={busy}>
+                    지금 업데이트 ({formatBytes(update.size)})
+                  </button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setUpdate(null)}>
+                    나중에
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {error && (
             <div className="banner banner-error" role="alert">
               <pre>{error}</pre>

@@ -404,3 +404,72 @@ async fn full_admin_flow() {
     assert_eq!(r.status, StatusCode::OK);
     assert!(!root.join("packs/main/extras/mods/client.jar").exists());
 }
+
+#[tokio::test]
+async fn launcher_upload_and_serve() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = setup(tmp.path());
+
+    assert_eq!(
+        admin_get(&app, "/admin/api/launcher").await.json(),
+        Value::Null
+    );
+    let r = send(
+        &app,
+        "PUT",
+        "/admin/api/launcher?version=0.2.0&notes=%EC%88%98%EC%A0%95",
+        Some(Body::from("MZ launcher")),
+        true,
+        false,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "CSRF 헤더 필요");
+
+    let r = send(
+        &app,
+        "PUT",
+        "/admin/api/launcher?version=0.2.0&notes=%EC%88%98%EC%A0%95",
+        Some(Body::from("MZ launcher")),
+        true,
+        true,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.json());
+    let sha = r.json()["sha256"].as_str().unwrap().to_string();
+
+    let r = send(&app, "GET", "/launcher/latest.json", None, false, false).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["cache-control"], "no-cache");
+    let rel: mcl_core::LauncherRelease = serde_json::from_slice(&r.body).unwrap();
+    assert_eq!(
+        (rel.version.as_str(), rel.notes.as_deref()),
+        ("0.2.0", Some("수정"))
+    );
+    assert_eq!(rel.sha256, sha);
+
+    let obj = format!("/{}", mcl_core::object_rel_path(&sha));
+    let r = send(&app, "GET", &obj, None, false, false).await;
+    assert_eq!(r.body, b"MZ launcher");
+
+    // exe 가 아니면 거부, 임시 파일은 남지 않음
+    let r = send(
+        &app,
+        "PUT",
+        "/admin/api/launcher?version=0.3.0",
+        Some(Body::from("PK zip")),
+        true,
+        true,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let leftovers: Vec<_> = std::fs::read_dir(tmp.path().join("public/.mcl-pack"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("launcher-upload")
+        })
+        .collect();
+    assert!(leftovers.is_empty());
+}
