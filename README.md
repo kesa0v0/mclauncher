@@ -53,9 +53,22 @@ mcl-pack --out /srv/mcl-public rollback main 20261130-120000
 | 레이어 | 설명 |
 |---|---|
 | `dir = "..."` | 게임 폴더 구조 그대로인 로컬 폴더 (마크 서버 폴더, 클라이언트 전용 추가 파일 등) |
-| `mrpack = "..."` | Modrinth 모드팩. 모드는 Modrinth CDN URL과 함께 manifest에 기록되고, 서버 전용 파일은 제외됩니다 |
+| `modrinth = "slug"` (+ `version`) | Modrinth 모드팩 프로젝트. `version`을 생략하면 최신 버전 |
+| `mrpack = "..."` | 로컬 Modrinth 모드팩 파일 |
+| `curseforge = "slug"` 또는 숫자 ID (+ `file`) | CurseForge 모드팩. `file`은 파일 ID나 파일 이름이며, 생략하면 메인 파일. API 키 필요 |
+| `curseforge-zip = "..."` | 로컬 CurseForge 모드팩 zip. 모드 정보를 조회하므로 API 키 필요 |
 
 각 레이어에 `include` / `exclude` glob을 지정할 수 있습니다.
+
+모드팩 레이어의 모드는 원래 CDN URL(Modrinth, forgecdn)과 함께 manifest에 기록됩니다.
+클라이언트는 먼저 CDN에서 받고, 실패하면 홈서버에서 받습니다. 모드팩에서 서버 전용으로 표시된 파일은 제외됩니다.
+
+#### CurseForge
+- API 키는 `--curseforge-key` 또는 `MCL_CURSEFORGE_KEY` 환경변수로 넘깁니다. 키에 `$`가 들어 있으면 셸에서 작은따옴표로 감싸세요.
+- 키는 publish할 때만 쓰이고 manifest에는 들어가지 않습니다.
+- 제작자가 외부 배포를 막아 둔 모드는 API로 받을 수 없습니다. publish가 해당 파일 목록과 다운로드 페이지를 알려주면,
+  직접 받아서 뒤쪽 `dir` 레이어의 같은 경로(예: `extras/mods/xxx.jar`)에 넣고 다시 publish하세요.
+- 모드, 리소스팩, 셰이더 외의 종류는 건너뜁니다 (경고 출력).
 
 ### 파일 정책
 
@@ -79,7 +92,7 @@ cargo clippy --all-targets
 
 - [x] manifest 스펙, 3-way 동기화 계획
 - [x] `mcl-pack publish`: 로컬 폴더 / `.mrpack` 레이어, 정책, 버전 관리, 롤백
-- [ ] `mcl-pack`: Modrinth 프로젝트 ID로 모드팩 받기, CurseForge 모드팩 레이어
+- [x] `mcl-pack`: Modrinth 프로젝트, CurseForge 모드팩(API, zip) 레이어
 - [ ] `mcl-sync`: 다운로드, 백업, 상태 저장, Prism 인스턴스 생성 및 실행
 - [ ] Tauri UI: 팩 선택, 진행 상황, config diff, 로그인 안내
 - [ ] Prism 번들 배포 (Windows)

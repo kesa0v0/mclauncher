@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use mcl_pack::http::HttpFetcher;
 use mcl_pack::publish::{self, Outcome, PublishArgs};
-use mcl_pack::store::HttpFetcher;
 
 #[derive(Parser)]
 #[command(name = "mcl-pack", version, about = "MCLauncher 모드팩 배포 도구")]
@@ -33,6 +33,9 @@ enum Cmd {
         /// 내용이 바뀌지 않았어도 새 버전으로 배포
         #[arg(long)]
         force: bool,
+        /// CurseForge API 키 (curseforge 레이어에 필요)
+        #[arg(long, env = "MCL_CURSEFORGE_KEY", hide_env_values = true)]
+        curseforge_key: Option<String>,
     },
     /// 배포된 버전 목록
     Versions { pack: String },
@@ -47,14 +50,16 @@ fn main() -> Result<()> {
             config,
             version,
             force,
+            curseforge_key,
         } => {
             let args = PublishArgs {
                 config,
                 out: cli.out,
                 version,
                 force,
+                curseforge_key,
             };
-            match publish::publish(&args, Box::new(HttpFetcher::new()))? {
+            match publish::publish(&args, &HttpFetcher::new())? {
                 Outcome::Unchanged { current } => {
                     println!("변경 사항 없음 (현재 버전 {current}). 강제로 배포하려면 --force");
                 }

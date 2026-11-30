@@ -11,7 +11,7 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct PackConfig {
     pub name: String,
-    /// 생략하면 mrpack 레이어에서 가져온다.
+    /// 생략하면 모드팩 레이어에서 가져온다.
     pub minecraft: Option<String>,
     pub loader: Option<Loader>,
     #[serde(default, rename = "layer")]
@@ -24,13 +24,24 @@ pub struct PackConfig {
     pub policy: IndexMap<String, RulePolicy>,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// 레이어 하나. 소스 키(dir / mrpack / modrinth / curseforge / curseforge-zip) 중 정확히 하나를 쓴다.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct LayerConfig {
     /// 게임 폴더 구조 그대로인 로컬 폴더 (예: 마크 서버 폴더, extras 폴더)
     pub dir: Option<PathBuf>,
-    /// Modrinth 모드팩 파일 (.mrpack)
+    /// 로컬 Modrinth 모드팩 파일 (.mrpack)
     pub mrpack: Option<PathBuf>,
+    /// Modrinth 모드팩 프로젝트 (slug 또는 ID)
+    pub modrinth: Option<String>,
+    /// modrinth 전용: 버전 번호 또는 버전 ID. 생략하면 최신.
+    pub version: Option<String>,
+    /// CurseForge 모드팩 프로젝트 (slug 또는 숫자 ID)
+    pub curseforge: Option<IdOrName>,
+    /// curseforge 전용: 파일 ID 또는 파일 이름/표시 이름. 생략하면 메인 파일.
+    pub file: Option<IdOrName>,
+    /// 로컬 CurseForge 모드팩 zip
+    pub curseforge_zip: Option<PathBuf>,
     /// 이 레이어에서 가져올 파일 (glob, 비우면 전부)
     #[serde(default)]
     pub include: Vec<String>,
@@ -39,9 +50,25 @@ pub struct LayerConfig {
     pub exclude: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum IdOrName {
+    Id(u64),
+    Name(String),
+}
+
 pub enum LayerSource {
     Dir(PathBuf),
     Mrpack(PathBuf),
+    Modrinth {
+        project: String,
+        version: Option<String>,
+    },
+    CurseForge {
+        project: IdOrName,
+        file: Option<IdOrName>,
+    },
+    CurseForgeZip(PathBuf),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -84,11 +111,42 @@ impl PackConfig {
 
 impl LayerConfig {
     pub fn source(&self, base: &Path) -> Result<LayerSource> {
-        match (&self.dir, &self.mrpack) {
-            (Some(d), None) => Ok(LayerSource::Dir(base.join(d))),
-            (None, Some(m)) => Ok(LayerSource::Mrpack(base.join(m))),
-            _ => bail!("dir 또는 mrpack 중 정확히 하나를 지정해야 함"),
+        let n = [
+            self.dir.is_some(),
+            self.mrpack.is_some(),
+            self.modrinth.is_some(),
+            self.curseforge.is_some(),
+            self.curseforge_zip.is_some(),
+        ]
+        .into_iter()
+        .filter(|x| *x)
+        .count();
+        if n != 1 {
+            bail!("dir / mrpack / modrinth / curseforge / curseforge-zip 중 정확히 하나를 지정해야 함");
         }
+        if self.version.is_some() && self.modrinth.is_none() {
+            bail!("version 은 modrinth 레이어에서만 쓸 수 있음");
+        }
+        if self.file.is_some() && self.curseforge.is_none() {
+            bail!("file 은 curseforge 레이어에서만 쓸 수 있음");
+        }
+        Ok(if let Some(d) = &self.dir {
+            LayerSource::Dir(base.join(d))
+        } else if let Some(m) = &self.mrpack {
+            LayerSource::Mrpack(base.join(m))
+        } else if let Some(p) = &self.modrinth {
+            LayerSource::Modrinth {
+                project: p.clone(),
+                version: self.version.clone(),
+            }
+        } else if let Some(p) = &self.curseforge {
+            LayerSource::CurseForge {
+                project: p.clone(),
+                file: self.file.clone(),
+            }
+        } else {
+            LayerSource::CurseForgeZip(base.join(self.curseforge_zip.as_ref().unwrap()))
+        })
     }
 }
 
@@ -106,11 +164,16 @@ mod tests {
             remove = ["mods/x-*.jar"]
 
             [[layer]]
-            dir = "/srv/mc"
-            include = ["mods/", "config/"]
+            curseforge = "all-the-mods-10"
+            file = 6000000
 
             [[layer]]
-            dir = "extras"
+            modrinth = "some-pack"
+            version = "1.2.0"
+
+            [[layer]]
+            dir = "/srv/mc"
+            include = ["mods/", "config/"]
 
             [policy]
             "config/" = "ask"
@@ -119,8 +182,27 @@ mod tests {
             "#,
         )
         .unwrap();
-        assert_eq!(cfg.layers.len(), 2);
+        assert_eq!(cfg.layers.len(), 3);
+        assert_eq!(cfg.layers[0].file, Some(IdOrName::Id(6000000)));
         let keys: Vec<_> = cfg.policy.keys().cloned().collect();
         assert_eq!(keys, ["config/", "config/always.toml", "options.txt"]);
+    }
+
+    #[test]
+    fn rejects_ambiguous_layers() {
+        let base = Path::new(".");
+        let two = LayerConfig {
+            dir: Some("a".into()),
+            modrinth: Some("b".into()),
+            ..Default::default()
+        };
+        assert!(two.source(base).is_err());
+        let stray = LayerConfig {
+            dir: Some("a".into()),
+            version: Some("1".into()),
+            ..Default::default()
+        };
+        assert!(stray.source(base).is_err());
+        assert!(LayerConfig::default().source(base).is_err());
     }
 }

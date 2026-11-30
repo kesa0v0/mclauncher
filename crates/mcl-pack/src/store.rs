@@ -16,36 +16,8 @@ use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::{Digest as _, Sha256, Sha512};
 
+use crate::http::Fetcher;
 use crate::layers::{RemoteFile, Source};
-
-pub trait Fetcher {
-    fn fetch(&self, url: &str) -> Result<Box<dyn Read>>;
-}
-
-pub struct HttpFetcher(ureq::Agent);
-
-impl HttpFetcher {
-    pub fn new() -> Self {
-        HttpFetcher(
-            ureq::AgentBuilder::new()
-                .user_agent(concat!("mcl-pack/", env!("CARGO_PKG_VERSION")))
-                .try_proxy_from_env(true)
-                .build(),
-        )
-    }
-}
-
-impl Default for HttpFetcher {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Fetcher for HttpFetcher {
-    fn fetch(&self, url: &str) -> Result<Box<dyn Read>> {
-        Ok(Box::new(self.0.get(url).call()?.into_reader()))
-    }
-}
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Cached {
@@ -53,16 +25,16 @@ struct Cached {
     size: u64,
 }
 
-pub struct Store {
+pub struct Store<'a> {
     root: PathBuf,
     cache_path: PathBuf,
     cache: HashMap<String, Cached>,
-    fetcher: Box<dyn Fetcher>,
+    pub fetcher: &'a dyn Fetcher,
     pub downloaded: usize,
 }
 
-impl Store {
-    pub fn open(root: &Path, fetcher: Box<dyn Fetcher>) -> Result<Self> {
+impl<'a> Store<'a> {
+    pub fn open(root: &Path, fetcher: &'a dyn Fetcher) -> Result<Self> {
         let cache_path = root.join(".mcl-pack").join("remote-cache.json");
         let cache = match fs::read(&cache_path) {
             Ok(b) => serde_json::from_slice(&b).unwrap_or_default(),
@@ -90,6 +62,7 @@ impl Store {
                 self.put_reader(entry, None)
             }
             Source::Remote(rf) => self.put_remote(rf),
+            Source::Unavailable { .. } => bail!("자동으로 받을 수 없는 파일"),
         }
     }
 
@@ -119,7 +92,7 @@ impl Store {
             eprintln!("  다운로드: {url}");
             let result = self
                 .fetcher
-                .fetch(url)
+                .get(url, &[])
                 .and_then(|r| self.put_reader(r, Some(rf)));
             match result {
                 Ok(d) => {
@@ -191,6 +164,12 @@ impl Store {
             tmp.persist(&dest)?;
         }
         Ok(Digest { sha256, size })
+    }
+
+    /// 모드팩 파일 자체(.mrpack / CurseForge zip)를 받아 오브젝트로 저장하고 그 경로를 돌려준다.
+    pub fn fetch_archive(&mut self, rf: &RemoteFile) -> Result<PathBuf> {
+        let d = self.put_remote(rf)?;
+        Ok(self.root.join(object_rel_path(&d.sha256)))
     }
 
     pub fn save_cache(&self) -> Result<()> {

@@ -9,7 +9,7 @@ use anyhow::{bail, Context, Result};
 use mcl_core::{Loader, LoaderKind, RelPath};
 use serde::Deserialize;
 
-use crate::layers::{RemoteFile, Source};
+use crate::layers::{PackContents, RemoteFile, Source};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,14 +41,7 @@ struct Env {
     client: String,
 }
 
-pub struct Contents {
-    pub minecraft: Option<String>,
-    pub loader: Option<Loader>,
-    /// 적용 순서대로: 외부 파일 → overrides/ → client-overrides/
-    pub files: Vec<(RelPath, Source)>,
-}
-
-pub fn read(path: &Path) -> Result<Contents> {
+pub fn read(path: &Path) -> Result<PackContents> {
     let mut zip = zip::ZipArchive::new(
         File::open(path).with_context(|| format!("{} 를 열 수 없음", path.display()))?,
     )?;
@@ -86,24 +79,8 @@ pub fn read(path: &Path) -> Result<Contents> {
         ));
     }
 
-    let archive = PathBuf::from(path);
     for prefix in ["overrides/", "client-overrides/"] {
-        for i in 0..zip.len() {
-            let entry = zip.by_index_raw(i)?;
-            let name = entry.name();
-            if entry.is_dir() || !name.starts_with(prefix) {
-                continue;
-            }
-            let rel = RelPath::new(&name[prefix.len()..])
-                .with_context(|| format!("mrpack 안의 잘못된 경로: {name:?}"))?;
-            files.push((
-                rel,
-                Source::ZipEntry {
-                    archive: archive.clone(),
-                    name: name.to_string(),
-                },
-            ));
-        }
+        zip_overrides(&mut zip, path, prefix, &mut files)?;
     }
 
     let d = &index.dependencies;
@@ -121,9 +98,35 @@ pub fn read(path: &Path) -> Result<Contents> {
         })
     });
 
-    Ok(Contents {
+    Ok(PackContents {
         minecraft: d.get("minecraft").cloned(),
         loader,
         files,
     })
+}
+
+/// zip 안의 `prefix` 폴더 파일들을 게임 폴더 기준 경로로 추가한다.
+pub(crate) fn zip_overrides(
+    zip: &mut zip::ZipArchive<File>,
+    archive: &Path,
+    prefix: &str,
+    out: &mut Vec<(RelPath, Source)>,
+) -> Result<()> {
+    for i in 0..zip.len() {
+        let entry = zip.by_index_raw(i)?;
+        let name = entry.name();
+        if entry.is_dir() || !name.starts_with(prefix) {
+            continue;
+        }
+        let rel = RelPath::new(&name[prefix.len()..])
+            .with_context(|| format!("모드팩 안의 잘못된 경로: {name:?}"))?;
+        out.push((
+            rel,
+            Source::ZipEntry {
+                archive: PathBuf::from(archive),
+                name: name.to_string(),
+            },
+        ));
+    }
+    Ok(())
 }

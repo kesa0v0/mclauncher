@@ -1,8 +1,11 @@
 //! mcl-pack: pack.toml → 정적 배포 디렉토리.
 
 pub mod config;
+pub mod curseforge;
 pub mod globs;
+pub mod http;
 pub mod layers;
+pub mod modrinth;
 pub mod mrpack;
 pub mod publish;
 pub mod store;

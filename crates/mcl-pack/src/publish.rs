@@ -10,14 +10,16 @@ use serde::{de::DeserializeOwned, Serialize};
 
 use crate::config::{PackConfig, RulePolicy};
 use crate::globs::PolicyRules;
+use crate::http::Fetcher;
 use crate::layers::{self, Source};
-use crate::store::{Fetcher, Store};
+use crate::store::Store;
 
 pub struct PublishArgs {
     pub config: PathBuf,
     pub out: PathBuf,
     pub version: Option<String>,
     pub force: bool,
+    pub curseforge_key: Option<String>,
 }
 
 #[derive(Debug)]
@@ -34,11 +36,30 @@ pub struct Diff {
     pub changed: Vec<String>,
 }
 
-pub fn publish(args: &PublishArgs, fetcher: Box<dyn Fetcher>) -> Result<Outcome> {
+pub fn publish(args: &PublishArgs, fetcher: &dyn Fetcher) -> Result<Outcome> {
     let (cfg, base) = PackConfig::load(&args.config)?;
-    let collected = layers::collect(&cfg, &base)?;
-    let rules = PolicyRules::new(&cfg.policy)?;
     let mut store = Store::open(&args.out, fetcher)?;
+    let collected = layers::collect(&cfg, &base, &mut store, args.curseforge_key.as_deref())?;
+    let rules = PolicyRules::new(&cfg.policy)?;
+
+    // 자동으로 받을 수 없는 파일이 남아 있으면 무엇을 직접 받아야 하는지 한 번에 알려준다.
+    let unavailable: Vec<String> = collected
+        .files
+        .values()
+        .filter_map(|(p, s)| match s {
+            Source::Unavailable { hint } if rules.resolve(p.as_str()) != RulePolicy::KeepLocal => {
+                Some(format!("  {p}\n    ← {hint}"))
+            }
+            _ => None,
+        })
+        .collect();
+    if !unavailable.is_empty() {
+        bail!(
+            "제작자가 외부 배포를 막아 자동으로 받을 수 없는 파일이 있음.\n\
+             직접 받아서 dir 레이어(예: extras/)의 같은 경로에 넣은 뒤 다시 publish 하세요:\n{}",
+            unavailable.join("\n")
+        );
+    }
 
     let mut files = Vec::new();
     for (path, src) in collected.files.values() {

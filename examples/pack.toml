@@ -16,9 +16,20 @@ remove = ["mods/server-only-*.jar"]
 
 # 레이어는 위에서부터 겹쳐지고, 뒤 레이어가 앞 레이어를 덮어쓴다.
 
-# (선택) 기반 모드팩
+# (선택) 기반 모드팩. 아래 중 하나를 사용한다.
 # [[layer]]
-# mrpack = "base.mrpack"
+# modrinth = "some-modpack"     # Modrinth slug 또는 ID
+# version = "1.4.2"             # 생략하면 최신
+#
+# [[layer]]
+# curseforge = "some-modpack"   # CurseForge slug 또는 숫자 ID (MCL_CURSEFORGE_KEY 필요)
+# file = 1234567                # 파일 ID 또는 파일 이름, 생략하면 메인 파일
+#
+# [[layer]]
+# mrpack = "base.mrpack"        # 로컬 파일
+#
+# [[layer]]
+# curseforge-zip = "base.zip"   # 로컬 파일 (MCL_CURSEFORGE_KEY 필요)
 
 # 마크 서버 폴더에서 클라이언트에 필요한 부분만 가져오기
 [[layer]]
